@@ -59,7 +59,7 @@ main button, #wallet button, nav button {
   border-color: #ffffff70;
   color: white;
 }
-main :is(#create,#join,#next,#advance,#save,#assign) { background: #154d86; }
+main :is(#create,#join,#next,#advance,#moveTroops) { background: #154d86; }
 main input, main select, #wallet input {
   background: #0c1e30;
   color: white;
@@ -82,14 +82,16 @@ main input, main select, #wallet input {
 #yields { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 4px; }
 #yields > div { background: #ffffff0c; border-radius: 5px; padding: 4px 2px; text-align: center; }
 #yields dd { font-weight: 700; font-variant-numeric: tabular-nums; }
+.owner-row{display:flex;align-items:center;gap:8px}.owner-row select,#destination{width:100%}#movement{margin-top:10px;padding-top:6px;border-top:1px solid var(--divider)}#newOwner:disabled{color:inherit;opacity:1}
 </style>
 <div id="atlas"><div id="canvas"></div></div><main><header><h1>Total War</h1><a href="../globe-distance/">Distance map</a></header><output id="status" role="status">Connecting…</output>
 <section id="lobby"><label>Player name <input id="name" maxlength="40"></label><button id="create">Create game</button><label>Game code <input id="code" maxlength="8" autocapitalize="characters"></label><button id="join">Join game</button></section>
 <section id="room" hidden><small id="counter"></small><h2 id="turn">Waiting for approval</h2><strong id="phase"></strong><p id="prompt"></p><button id="next" hidden></button><details><summary id="title">Game</summary><button id="exit">Back to lobby</button><div id="host" hidden><div id="requests"></div><div id="setup"><label>First player <select id="player"></select></label><button id="advance">Start turns</button></div></div></details></section>
 <section id="board" hidden><div class="quick"><button id="find">Choose territory</button><details id="holdings"><summary id="holdingTitle">My territories</summary><div id="holdingList"></div></details></div>
-<article id="inspector"><div class="cardhead"><select id="territory" aria-label="Territory"></select></div><p id="owner"></p>
-<label for="amount">Your troops</label><div class="entry"><input id="amount" type="number" min="0" max="999999" inputmode="numeric"><button id="save">Save troops</button></div>
-<div id="ownership" hidden><label for="newOwner">Assign territory</label><div class="entry"><select id="newOwner"></select><button id="assign" hidden>Set owner</button></div></div>
+<article id="inspector"><div class="cardhead"><select id="territory" aria-label="Territory"></select></div><label class="owner-row" for="newOwner">Owner: <select id="newOwner" disabled></select></label>
+<label for="amount">Your troops</label><input id="amount" type="number" min="0" max="999999" inputmode="numeric">
+<div id="movement" hidden><h3>Move troops</h3><label for="destination">To</label><select id="destination"></select>
+<label for="moveCount">How many?</label><div class="entry"><input id="moveCount" type="number" min="1" step="1" value="1" inputmode="numeric"><button id="moveTroops">Move</button></div></div>
 <div class="territory-details"><h3>Territory details</h3><dl id="details"></dl><h4>Income per turn</h4><dl id="yields"></dl><p id="notes"></p></div></article>
 </section></main><aside id="wallet" hidden><h2>Resources</h2><div id="walletRows"></div><details><summary>Adjust amounts</summary><div id="resources"></div></details></aside>
 <script type="module">
@@ -279,7 +281,17 @@ function render(){
   el('notes').textContent=row.Notes||'';
  }
  renderDashboard();
- el('owner').textContent=owners[id]?'Controlled by '+(members[owners[id]]||'player'):'Unclaimed territory';
+ el('newOwner').disabled=uid!==hostId||!ownersReady;
+ el('newOwner').value=owners[id]||'';
+ const movementOpen=flow?.step===3 && flow.player===uid && (stats['troops-'+id]||0)>0;
+ el('movement').hidden=!movementOpen;
+ if(movementOpen){
+  const previous=el('destination').value;
+  const destinations=[...catalog].filter(([key])=>key!==id);
+  el('destination').replaceChildren(...destinations.map(([key,r])=>new Option(r.Territory,key)));
+  if(previous!==id && catalog.has(previous))el('destination').value=previous;
+  el('moveCount').max=stats['troops-'+id];
+ }
  for(const key of fields){const input=el('resource-'+key);if(document.activeElement!==input)input.value=stats[key]||0}
  paint();
 }
@@ -294,9 +306,9 @@ async function openRoom(creating){
  if(host!==uid && !(await get(path('members/'+uid))).exists())await set(path('requests/'+uid),name);
  localStorage.setItem('tw-room',code);localStorage.setItem('tw-name',name);
  el('lobby').hidden=true;el('room').hidden=false;el('title').textContent='Room '+code;message('Waiting for host approval…');
- if(host===uid){el('host').hidden=false;el('ownership').hidden=false;el('assign').hidden=false;watch('requests',requests=>{el('requests').replaceChildren();for(const [id,n] of Object.entries(requests||{})){const b=document.createElement('button');b.textContent='Approve '+n;b.onclick=()=>update(path(),{['members/'+id]:n,['requests/'+id]:null}).catch(failure);el('requests').append(b)}})}
+ if(host===uid){el('host').hidden=false;watch('requests',requests=>{el('requests').replaceChildren();for(const [id,n] of Object.entries(requests||{})){const b=document.createElement('button');b.textContent='Approve '+n;b.onclick=()=>update(path(),{['members/'+id]:n,['requests/'+id]:null}).catch(failure);el('requests').append(b)}})}
  let subscribed=false;
- watch('members/'+uid,member=>{if(!member||subscribed)return;subscribed=true;el('board').hidden=false;el('wallet').hidden=false;message('');watch('members',v=>{members=v||{};const last=el('player').value;el('player').replaceChildren(...Object.entries(members).map(([k,n])=>new Option(n,k)));if(members[last])el('player').value=last;const previous=el('newOwner').value;el('newOwner').replaceChildren(...Object.entries(members).map(([k,n])=>new Option(n,k)));el('newOwner').value=members[previous]?previous:uid;render()});watch('owners',v=>{owners=v||{};ownersReady=true;render()});onValue(path('flow'),snap=>{flow=snap.val();flowReady=true;render()},()=>message('Turn tracking needs the updated Firebase rules.'));watch('turn',v=>{active=v;render()});watch('private/'+uid,v=>{stats=v||{};if(document.activeElement!==el('amount'))el('amount').value=stats[troopKey()]||0;render()})});
+ watch('members/'+uid,member=>{if(!member||subscribed)return;subscribed=true;el('board').hidden=false;el('wallet').hidden=false;message('');watch('members',v=>{members=v||{};const last=el('player').value;el('player').replaceChildren(...Object.entries(members).map(([k,n])=>new Option(n,k)));if(members[last])el('player').value=last;el('newOwner').replaceChildren(new Option('Unclaimed',''),...Object.entries(members).map(([k,n])=>new Option(n,k)));render()});watch('owners',v=>{owners=v||{};ownersReady=true;render()});onValue(path('flow'),snap=>{flow=snap.val();flowReady=true;render()},()=>message('Turn tracking needs the updated Firebase rules.'));watch('turn',v=>{active=v;render()});watch('private/'+uid,v=>{stats=v||{};if(document.activeElement!==el('amount'))el('amount').value=stats[troopKey()]||0;render()})});
 }
 function ownedTerritories(){
  return Object.entries(owners).filter(([,owner])=>owner===uid).map(([id])=>id);
@@ -363,8 +375,27 @@ action('next',async()=>{
  const next=flow.step===4?{player:nextPlayer(),number:flow.number+1,step:0}:{...flow,step:flow.step+1};
  await set(path('flow'),next);
 });
-action('assign',()=>set(path('owners/'+el('territory').value),el('newOwner').value));
-action('save',async()=>{await writeCount(troopKey(),el('amount'));message('');paint()});
+el('newOwner').onchange=async()=>{
+ const id=el('territory').value;
+ try{await set(path('owners/'+id),el('newOwner').value||null)}
+ catch(error){failure(error);render()}
+};
+el('amount').onfocus=()=>{el('amount').dataset.key=troopKey()};
+el('amount').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();e.target.blur()}};
+el('amount').onchange=async e=>{
+ const input=e.target;
+ try{await writeCount(input.dataset.key||troopKey(),input)}
+ catch(error){failure(error);input.value=stats[troopKey()]||0}
+};
+action('moveTroops',async()=>{
+ if(flow?.step!==3||flow.player!==uid)throw Error('Troops can move during your Move & attack step.');
+ const from=el('territory').value,to=el('destination').value,n=el('moveCount').valueAsNumber;
+ if(!catalog.has(to)||from===to)throw Error('Choose a different destination.');
+ if(!Number.isInteger(n)||n<1||n>(stats['troops-'+from]||0))throw Error('Choose a whole number of troops available here.');
+ await update(path('private/'+uid),{['troops-'+from]:increment(-n),['troops-'+to]:increment(n)});
+ el('moveCount').value=1;
+ message('Moved '+n+' from '+catalog.get(from).Territory+' to '+catalog.get(to).Territory+'.');
+});
 el('exit').onclick=()=>{localStorage.removeItem('tw-room');location.reload()};
 refreshSheet();setInterval(()=>{if(!document.hidden)refreshSheet()},60000);loadBoard().catch(()=>message('Map unavailable. Use the territory list.'));try{await auth.authStateReady();uid=(auth.currentUser||(await signInAnonymously(auth)).user).uid;message('');el('name').value=localStorage.getItem('tw-name')||'';el('code').value=localStorage.getItem('tw-room')||'';action('create',()=>openRoom(true));action('join',()=>openRoom(false));if(el('code').value&&el('name').value)await openRoom(false)}catch(e){failure(e)}
 </script></html>
