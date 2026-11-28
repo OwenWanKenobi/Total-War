@@ -1,6 +1,6 @@
 let cells, centers, width, height, scale, west, north;
 const dirs=[[-1,0],[1,0],[0,-1],[0,1],[-1,-1],[1,-1],[-1,1],[1,1]];
-let costs,borders;
+let costs,borders,shore;
 function point(index){return {x:west+(index%width+.5)*scale,y:north+(Math.floor(index/width)+.5)*scale}}
 function miles(a,b){return Geo.inverse(Geo.unproject(a.x,a.y),Geo.unproject(b.x,b.y)).distance/1609.344}
 function neighbor(x,y){return y<0||y>=height?-1:y*width+(x+width)%width}
@@ -112,6 +112,7 @@ self.onmessage=async({data})=>{
  await geodesyReady;
  if(data.cells){
   ({cells,centers,width,height,scale,west,north}=data);
+  shore=data.shore||[];
   borders=[];
   for(let i=0;i<cells.length;i++){
    const id=cells[i];if(!id||id===255)continue;
@@ -127,6 +128,11 @@ self.onmessage=async({data})=>{
   }));return;
  }
  const excluded=new Set(data.excluded||[]);
- const route=search(data,false,excluded)||(data.ship&&search(data,true,excluded));
+ let route=search(data,false,excluded);
+ if(!route&&data.ship){
+  const permitted=new Set([...data.allowed,data.from,data.to]);
+  for(const [cell,id] of shore)if(!permitted.has(id))excluded.add(cell);
+  route=search(data,true,excluded);
+ }
  postMessage({token:data.token,route:route||null});
 };
