@@ -83,18 +83,18 @@ main input, main select, #wallet input {
 #yields > div { background: #ffffff0c; border-radius: 5px; padding: 4px 2px; text-align: center; }
 #yields dd { font-weight: 700; font-variant-numeric: tabular-nums; }
 .owner-row{display:flex;align-items:center;gap:8px}.owner-row select,#destination{width:100%}#movement{margin-top:10px;padding-top:6px;border-top:1px solid var(--divider)}#newOwner:disabled{color:inherit;opacity:1}
-.troops-row,.troops-stepper{display:flex;align-items:center;gap:8px}.troops-stepper{gap:0}.troops-stepper #amount{width:6em;border-radius:4px 0 0 4px;appearance:textfield}.troops-stepper input::-webkit-inner-spin-button,.troops-stepper input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}.troops-stepper button{display:block;margin:0;padding:0;width:30px;height:21px;line-height:1}.troops-stepper button:first-child{border-radius:0 4px 0 0}.troops-stepper button:last-child{border-radius:0 0 4px 0}
+.resource #amount { width: 5em; }
 </style>
 <div id="atlas"><div id="canvas"></div></div><main><header><h1>Total War</h1><a href="../globe-distance/">Distance map</a></header><output id="status" role="status">Connecting…</output>
 <section id="lobby"><label>Player name <input id="name" maxlength="40"></label><button id="create">Create game</button><label>Game code <input id="code" maxlength="8" autocapitalize="characters"></label><button id="join">Join game</button></section>
 <section id="room" hidden><small id="counter"></small><h2 id="turn">Waiting for approval</h2><strong id="phase"></strong><p id="prompt"></p><button id="next" hidden></button><details><summary id="title">Game</summary><button id="exit">Back to lobby</button><div id="host" hidden><div id="requests"></div><div id="setup"><label>First player <select id="player"></select></label><button id="advance">Start turns</button></div></div></details></section>
 <section id="board" hidden><div class="quick"><details id="holdings"><summary id="holdingTitle">My territories</summary><div id="holdingList"></div></details></div>
 <article id="inspector"><div class="cardhead"><select id="territory" aria-label="Territory"></select></div><label class="owner-row" for="newOwner">Owner: <select id="newOwner" disabled></select></label>
-<div class="troops-row"><label for="amount">Troops:</label><div class="troops-stepper"><input id="amount" type="number" min="0" max="999999" step="1" inputmode="numeric"><div><button type="button" id="troopsUp" aria-label="Increase troops">▴</button><button type="button" id="troopsDown" aria-label="Decrease troops">▾</button></div></div></div>
+<label class="resource" for="amount">Troops:<input id="amount" type="number" min="0" max="999999" step="1" inputmode="numeric"></label>
 <div id="movement" hidden><h3>Move troops</h3><label for="destination">To</label><select id="destination"></select>
 <label for="moveCount">How many?</label><div class="entry"><input id="moveCount" type="number" min="1" step="1" value="1" inputmode="numeric"><button id="moveTroops">Move</button></div></div>
 <div class="territory-details"><h3>Territory details</h3><dl id="details"></dl><h4>Income per turn</h4><dl id="yields"></dl><p id="notes"></p></div></article>
-</section></main><aside id="wallet" hidden><h2>Resources</h2><div id="walletRows"></div><details><summary>Adjust amounts</summary><div id="resources"></div></details></aside>
+</section></main><aside id="wallet" hidden><h2>Resources</h2><div id="walletRows"></div><details><summary>Adjust</summary><div id="resources"></div></details></aside>
 <script type="module">
 import {initializeApp} from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js';
 import {getAuth,signInAnonymously} from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js';
@@ -380,13 +380,6 @@ el('newOwner').onchange=async()=>{
  try{await set(path('owners/'+id),el('newOwner').value||null)}
  catch(error){failure(error);render()}
 };
-for(const [id,delta] of [['troopsUp',1],['troopsDown',-1]]){
- action(id,async()=>{
-  const key=troopKey(),value=stats[key]||0;
-  if(value+delta<0||value+delta>999999)return;
-  await set(path('private/'+uid+'/'+key),increment(delta));
- });
-}
 el('amount').onfocus=()=>{el('amount').dataset.key=troopKey()};
 el('amount').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();e.target.blur()}};
 el('amount').onchange=async e=>{
