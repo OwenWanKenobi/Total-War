@@ -265,7 +265,8 @@ function traceDrag(x,y){
  drawRoute(curve.length?curve:[dragStart,end]);
  el('estimate').textContent=(m.distance/1609.344).toLocaleString('en-US',{maximumFractionDigits:m.distance<1609?2:1})+' mi';
 }
-function blocked(points){
+function coastalObstructions(points,cellAt){
+ const obstructions=new Set();
  const forbidden=landShapes.filter(g=>g.key!==departure&&g.key!==destination&&owners[g.key]!==uid);
  for(let i=1;i<points.length;i++){
   const a=points[i-1],b=points[i],dx=b.x-a.x,dy=b.y-a.y;
@@ -273,17 +274,22 @@ function blocked(points){
   for(const {node,box} of forbidden){
    if(Math.max(a.x,b.x)<box.x||Math.min(a.x,b.x)>box.x+box.width||Math.max(a.y,b.y)<box.y||Math.min(a.y,b.y)>box.y+box.height)continue;
    const n=Math.max(1,Math.ceil(Math.hypot(dx,dy)/.5));
-   for(let k=0;k<=n;k++)if(node.isPointInFill(new DOMPoint(a.x+dx*k/n,a.y+dy*k/n)))return true;
+   for(let k=0;k<=n;k++){
+    const p=new DOMPoint(a.x+dx*k/n,a.y+dy*k/n);
+    if(node.isPointInFill(p))obstructions.add(cellAt(p));
+   }
   }
  }
- return false;
+ return obstructions;
 }
+let routingRequest=null;
 let worker,routeLine,preview=null,signature='',token=0,dragOrigin=null;
 const routeIds=[null,...Object.values(shapes).map(gameId)];
 function buildNavigation(){
  const width=960, world=2*Math.PI*381.648568,scale=world/width,west=1221.9844-world/2,north=0,height=Math.ceil(1728/scale);
  const canvas=document.createElement('canvas');canvas.width=width;canvas.height=height;
  const ctx=canvas.getContext('2d',{willReadFrequently:true}),cells=new Uint8Array(width*height);
+ const shoreEdges=[];
  for(const [slug,id] of Object.entries(shapes)){
   const idx=routeIds.indexOf(gameId(id)),group=svg.querySelector('#Territory-'+slug);
   ctx.resetTransform();ctx.clearRect(0,0,width,height);
@@ -298,7 +304,11 @@ function buildNavigation(){
    }
   }
   const pixels=ctx.getImageData(0,0,width,height).data;
-  for(let i=0;i<cells.length;i++)if(pixels[4*i+3]>=128)cells[i]=idx;
+  for(let i=0;i<cells.length;i++){
+   const coverage=pixels[4*i+3];
+   if(coverage>=128)cells[i]=idx;
+   else if(coverage>0)shoreEdges.push([i,idx]);
+  }
  }
  // Choose an on-land center on the largest connected landmass. Inland lakes cannot be used as oceans.
  const seen=new Uint8Array(cells.length),queue=new Int32Array(cells.length),sizes=[],centers=[];
@@ -323,10 +333,29 @@ function buildNavigation(){
  for(const [slug,id] of Object.entries(shapes))for(const node of svg.querySelectorAll('#Territory-'+slug+' :is(path,polygon)')){
   if(!node.id.startsWith('Border')&&getComputedStyle(node).fill!=='none')landShapes.push({key:gameId(id),node,box:node.getBBox()});
  }
- worker=new Worker('./routes.js?v=geodesic-2');worker.postMessage({cells,centers,width,height,scale,west,north},[cells.buffer]);
+ const shore=shoreEdges.filter(([i])=>cells[i]===0);
+ worker=new Worker('./routes.js?v=coastal-detours');
+ worker.postMessage({cells,centers,width,height,scale,west,north,shore},[cells.buffer]);
  worker.onmessage=({data})=>{
   if(data.token!==token||dragStart)return;
-  preview=data.route;if(preview&&blocked(preview.points)){preview=null;drawRoute([]);el('moveTroops').disabled=true;el('estimate').textContent='Route blocked by another territory.';return}el('moveTroops').disabled=!preview;
+  preview=data.route;
+  if(preview){
+   const hits=coastalObstructions(preview.points,p=>{
+    const x=Math.floor((p.x-west)/scale),y=Math.floor((p.y-north)/scale);
+    return y*width+((x%width+width)%width);
+   });
+   if(hits.size){
+    preview=null;el('moveTroops').disabled=true;
+    const excluded=new Set(routingRequest.excluded);
+    const previous=excluded.size;
+    for(const i of hits)excluded.add(i);
+    if(excluded.size===previous){el('estimate').textContent='No legal passage.';return}
+    routingRequest.excluded=[...excluded];
+    el('estimate').textContent='Finding a route around land…';
+    worker.postMessage(routingRequest);return;
+   }
+  }
+  el('moveTroops').disabled=!preview;
   if(!preview){el('estimate').textContent=el('ship').checked?'No legal route.':'No land route. A crossing requires naval transport.';return}
   drawRoute(preview.points);
   el('estimate').textContent=preview.total.toLocaleString('en-US',{maximumFractionDigits:1})+' mi · '+preview.turns+' turn'+(preview.turns===1?'':'s');
@@ -344,7 +373,8 @@ function refreshRoute(){
  const request={from,to,allowed,factors,ship:el('ship').checked},key=valid?JSON.stringify(request):'off';
  if(signature===key)return;signature=key;token++;preview=null;drawRoute([]);
  el('legs').textContent='';el('moveTroops').disabled=true;el('estimate').textContent=valid?'Finding route…':'Select a destination.';
- if(valid)worker.postMessage({...request,token});
+ routingRequest=valid?{...request,token,excluded:[]}:null;
+ if(routingRequest)worker.postMessage(routingRequest);
 }
 el('ship').onchange=refreshRoute;
 function hitTerritory(x,y){
