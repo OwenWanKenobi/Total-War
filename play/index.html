@@ -323,7 +323,7 @@ function buildNavigation(){
  for(const [slug,id] of Object.entries(shapes))for(const node of svg.querySelectorAll('#Territory-'+slug+' :is(path,polygon)')){
   if(!node.id.startsWith('Border')&&getComputedStyle(node).fill!=='none')landShapes.push({key:gameId(id),node,box:node.getBBox()});
  }
- worker=new Worker('./routes.js');worker.postMessage({cells,centers,width,height,scale,west,north},[cells.buffer]);
+ worker=new Worker('./routes.js?v=geodesic-2');worker.postMessage({cells,centers,width,height,scale,west,north},[cells.buffer]);
  worker.onmessage=({data})=>{
   if(data.token!==token||dragStart)return;
   preview=data.route;if(preview&&blocked(preview.points)){preview=null;drawRoute([]);el('moveTroops').disabled=true;el('estimate').textContent='Route blocked by another territory.';return}el('moveTroops').disabled=!preview;
