@@ -71,15 +71,15 @@ main input, main select, #wallet input {
   :is(main,#wallet,nav) button:enabled:hover { border-color: var(--accent); }
   :is(main,#wallet) summary:hover, #holdingList button:hover { color: var(--accent); text-decoration: underline; }
 }
-</style>
+#atlas{touch-action:none;overscroll-behavior:contain}#atlas.dragging{cursor:grabbing;user-select:none}</style>
 <div id="atlas"><div id="canvas"></div></div><main><header><h1>Total War</h1><a href="../globe-distance/">Distance map</a></header><output id="status" role="status">Connecting…</output>
 <section id="lobby"><label>Player name <input id="name" maxlength="40"></label><button id="create">Create game</button><label>Game code <input id="code" maxlength="8" autocapitalize="characters"></label><button id="join">Join game</button></section>
 <section id="room" hidden><small id="counter"></small><h2 id="turn">Waiting for approval</h2><strong id="phase"></strong><p id="prompt"></p><button id="next" hidden></button><details><summary id="title">Game</summary><button id="exit">Back to lobby</button><div id="host" hidden><div id="requests"></div><div id="setup"><label>First player <select id="player"></select></label><button id="advance">Start turns</button></div></div></details></section>
 <section id="board" hidden><div class="quick"><button id="find">Choose territory</button><details id="holdings"><summary id="holdingTitle">My territories</summary><div id="holdingList"></div></details></div>
-<article id="inspector" hidden><div class="cardhead"><select id="territory" aria-label="Territory"></select><button id="closeCard" aria-label="Close territory">×</button></div><p id="owner"></p>
+<article id="inspector"><div class="cardhead"><select id="territory" aria-label="Territory"></select></div><p id="owner"></p>
 <label for="amount">Your troops</label><div class="entry"><input id="amount" type="number" min="0" max="999999" inputmode="numeric"><button id="save">Save troops</button></div>
 <div id="ownership" hidden><label for="newOwner">Assign territory</label><div class="entry"><select id="newOwner"></select><button id="assign" hidden>Set owner</button></div></div>
-<details><summary>Territory details</summary><p id="details"></p><p id="yields"></p><p id="notes"></p><small id="sync">Territory sheet</small></details></article>
+<div><h3>Territory details</h3><p id="details"></p><p id="yields"></p><p id="notes"></p><small id="sync">Territory sheet</small></div></article>
 </section></main><aside id="wallet" hidden><h2>My resources</h2><div id="walletRows"></div><details><summary>Adjust amounts</summary><div id="resources"></div></details></aside>
 <script type="module">
 import {initializeApp} from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js';
@@ -170,6 +170,47 @@ function paint(){
   group.classList.toggle('selected',gameId(id)===el('territory').value&&!el('board').hidden&&!el('inspector').hidden);
  }
 }
+const atlas=el('atlas'), contacts=new Map();
+let moved=false, travel=0;
+function transformMap(factor,from,to){
+ const bounds=atlas.getBoundingClientRect();
+ const x=(atlas.scrollLeft+from.x-bounds.left)/zoom;
+ const y=(atlas.scrollTop+from.y-bounds.top)/zoom;
+ zoom=Math.max(1,Math.min(30,zoom*factor));
+ el('canvas').style.width=zoom*100+'%';
+ el('canvas').style.height=zoom*100+'%';
+ atlas.scrollLeft=x*zoom-to.x+bounds.left;
+ atlas.scrollTop=y*zoom-to.y+bounds.top;
+}
+function gesture(){
+ const [a,b]=contacts.values();
+ return b?{x:(a.x+b.x)/2,y:(a.y+b.y)/2,d:Math.hypot(a.x-b.x,a.y-b.y)}:{...a,d:0};
+}
+atlas.addEventListener('wheel',e=>{
+ e.preventDefault();
+ const p={x:e.clientX,y:e.clientY};
+ const delta=e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?atlas.clientHeight:1);
+ transformMap(Math.exp(-delta*(e.ctrlKey ? 0.012 : 0.002)),p,p);
+},{passive:false});
+atlas.addEventListener('pointerdown',e=>{
+ if(e.button!==0&&e.button!==2)return;
+ if(!contacts.size){moved=false;travel=0}
+ contacts.set(e.pointerId,{x:e.clientX,y:e.clientY});
+ if(contacts.size>1)moved=true;
+});
+window.addEventListener('pointermove',e=>{
+ if(!contacts.has(e.pointerId))return;
+ const before=gesture();
+ contacts.set(e.pointerId,{x:e.clientX,y:e.clientY});
+ const after=gesture();
+ travel+=Math.hypot(after.x-before.x,after.y-before.y);
+ if(travel>4)moved=true;
+ if(moved){atlas.classList.add('dragging');transformMap(before.d&&after.d?after.d/before.d:1,before,after)}
+});
+function release(e){contacts.delete(e.pointerId);if(!contacts.size)atlas.classList.remove('dragging')}
+window.addEventListener('pointerup',release);window.addEventListener('pointercancel',release);
+atlas.addEventListener('contextmenu',e=>e.preventDefault());
+atlas.addEventListener('click',e=>{if(moved){e.stopImmediatePropagation();moved=false}},true);
 async function loadBoard(){
  const response=await fetch('../globe-distance/');if(!response.ok)throw Error();
  const doc=new DOMParser().parseFromString(await response.text(),'text/html');
@@ -201,7 +242,6 @@ function showCard(){
  render();
 }
 el('find').onclick=()=>{showCard();el('territory').focus()};
-el('closeCard').onclick=()=>{el('inspector').hidden=true;paint()};
 el('territory').onchange=showCard;
 for(const key of fields){
  const label=document.createElement('label'), input=document.createElement('input');
@@ -307,7 +347,7 @@ action('next',async()=>{
  await set(path('flow'),next);
 });
 action('assign',()=>set(path('owners/'+el('territory').value),el('newOwner').value));
-action('save',async()=>{await writeCount(troopKey(),el('amount'));message('');el('inspector').hidden=true;paint()});
+action('save',async()=>{await writeCount(troopKey(),el('amount'));message('');paint()});
 el('exit').onclick=()=>{localStorage.removeItem('tw-room');location.reload()};
 refreshSheet();setInterval(()=>{if(!document.hidden)refreshSheet()},60000);loadBoard().catch(()=>message('Map unavailable. Use the territory list.'));try{await auth.authStateReady();uid=(auth.currentUser||(await signInAnonymously(auth)).user).uid;message('');el('name').value=localStorage.getItem('tw-name')||'';el('code').value=localStorage.getItem('tw-room')||'';action('create',()=>openRoom(true));action('join',()=>openRoom(false));if(el('code').value&&el('name').value)await openRoom(false)}catch(e){failure(e)}
 </script></html>
