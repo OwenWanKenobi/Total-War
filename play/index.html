@@ -50,7 +50,7 @@ main, #wallet {
 }
 main :is(h1,h2,h3), #turn, #wallet h2 { font-family: inherit; }
 header, article, #room > details, #walletRows > div { border-color: var(--divider); }
-#counter, #prompt, #details, #notes, #sync { color: var(--secondary); }
+#counter, #prompt, #details, #notes { color: var(--secondary); }
 #phase, main a, #holdingList button { color: var(--accent); }
 #walletRows b { color: white; }
 #status, #room:has(#requests button) > details > summary:after { color: #ffdb9e; }
@@ -71,7 +71,18 @@ main input, main select, #wallet input {
   :is(main,#wallet,nav) button:enabled:hover { border-color: var(--accent); }
   :is(main,#wallet) summary:hover, #holdingList button:hover { color: var(--accent); text-decoration: underline; }
 }
-#atlas{touch-action:none;overscroll-behavior:contain}#atlas.dragging{cursor:grabbing;user-select:none}</style>
+#atlas{touch-action:none;overscroll-behavior:contain}#atlas.dragging{cursor:grabbing;user-select:none}
+.territory-details { margin-top: 12px; padding-top: 8px; border-top: 1px solid var(--divider); }
+.territory-details dl { margin: 0; }
+.territory-details dd { margin: 0; color: white; }
+#details > div { display: flex; justify-content: space-between; gap: 8px; }
+#details dd { text-align: right; }
+.territory-details dt { color: var(--secondary); font-size: 0.8rem; }
+.territory-details h4 { margin: 12px 0 4px; font-size: 0.85rem; }
+#yields { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 4px; }
+#yields > div { background: #ffffff0c; border-radius: 5px; padding: 4px 2px; text-align: center; }
+#yields dd { font-weight: 700; font-variant-numeric: tabular-nums; }
+</style>
 <div id="atlas"><div id="canvas"></div></div><main><header><h1>Total War</h1><a href="../globe-distance/">Distance map</a></header><output id="status" role="status">Connecting…</output>
 <section id="lobby"><label>Player name <input id="name" maxlength="40"></label><button id="create">Create game</button><label>Game code <input id="code" maxlength="8" autocapitalize="characters"></label><button id="join">Join game</button></section>
 <section id="room" hidden><small id="counter"></small><h2 id="turn">Waiting for approval</h2><strong id="phase"></strong><p id="prompt"></p><button id="next" hidden></button><details><summary id="title">Game</summary><button id="exit">Back to lobby</button><div id="host" hidden><div id="requests"></div><div id="setup"><label>First player <select id="player"></select></label><button id="advance">Start turns</button></div></div></details></section>
@@ -79,8 +90,8 @@ main input, main select, #wallet input {
 <article id="inspector"><div class="cardhead"><select id="territory" aria-label="Territory"></select></div><p id="owner"></p>
 <label for="amount">Your troops</label><div class="entry"><input id="amount" type="number" min="0" max="999999" inputmode="numeric"><button id="save">Save troops</button></div>
 <div id="ownership" hidden><label for="newOwner">Assign territory</label><div class="entry"><select id="newOwner"></select><button id="assign" hidden>Set owner</button></div></div>
-<div><h3>Territory details</h3><p id="details"></p><p id="yields"></p><p id="notes"></p><small id="sync">Territory sheet</small></div></article>
-</section></main><aside id="wallet" hidden><h2>My resources</h2><div id="walletRows"></div><details><summary>Adjust amounts</summary><div id="resources"></div></details></aside>
+<div class="territory-details"><h3>Territory details</h3><dl id="details"></dl><h4>Income per turn</h4><dl id="yields"></dl><p id="notes"></p></div></article>
+</section></main><aside id="wallet" hidden><h2>Resources</h2><div id="walletRows"></div><details><summary>Adjust amounts</summary><div id="resources"></div></details></aside>
 <script type="module">
 import {initializeApp} from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js';
 import {getAuth,signInAnonymously} from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js';
@@ -122,13 +133,13 @@ function refreshSheet(){
  const script=document.createElement('script');
  const handler='territorySheet'+Date.now();
  const cleanup=()=>{clearTimeout(timer);script.remove();window[handler]=()=>{};setTimeout(()=>delete window[handler],60000)};
- const failed=()=>{el('sync').textContent='Sheet unavailable · showing last loaded values';cleanup()};
+ const failed=cleanup;
  const timer=setTimeout(failed,15000);
  window[handler]=result=>{
   try{
    const t=result.table;
    useRows([t.cols.map(c=>c.label.trim()),...t.rows.map(r=>r.c.map(c=>c?.f??c?.v??''))]);
-   sheetFresh=true;render();el('sync').textContent='Synced with territory sheet';cleanup();
+   sheetFresh=true;render();cleanup();
   }catch{failed()}
  };
  script.onerror=failed;
@@ -254,11 +265,17 @@ async function writeCount(key,input){
  if(!Number.isInteger(value)||value<0||value>999999)throw Error('Enter a whole number from 0 to 999999.');
  await set(path('private/'+uid+'/'+key),value);
 }
+function detailPair(label,value){
+ const pair=document.createElement('div');
+ const term=document.createElement('dt'), amount=document.createElement('dd');
+ term.textContent=label;amount.textContent=value;pair.append(term,amount);
+ return pair;
+}
 function render(){
  const id=el('territory').value,row=catalog.get(id);
  if(row){
-  el('details').textContent=[row.Region,row.Biome,row['Travel Time']].filter(Boolean).join(' · ');
-  el('yields').textContent=fields.filter(k=>row[k]).map(k=>k+' '+row[k]).join(' · ');
+  el('details').replaceChildren(...['Region','Biome','Travel Time'].filter(k=>row[k]).map(k=>detailPair(k,row[k])));
+  el('yields').replaceChildren(...fields.map(k=>detailPair(k,row[k] || '0')));
   el('notes').textContent=row.Notes||'';
  }
  renderDashboard();
