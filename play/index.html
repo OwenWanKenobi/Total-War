@@ -1,9 +1,9 @@
 <!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Total War · Player board</title>
-<style>*{box-sizing:border-box}body{margin:0;background:#f0eadc;color:#202d27;font:16px/1.5 system-ui}main{max-width:760px;margin:auto;padding:32px 18px}header{border-bottom:3px double #879486;display:flex;align-items:baseline;justify-content:space-between}h1,h2{font-family:Georgia,serif}section{background:#fffaf0;padding:20px;margin:18px 0;border:1px solid #c6c3af;border-radius:8px}button,input,select{font:inherit;padding:8px;border:1px solid #a2aa99;border-radius:4px;max-width:100%}button{background:#294a3e;color:white;cursor:pointer;margin:4px}label{display:block;margin:8px 0}a{color:#294a3e}output{display:block;color:#813820}input[type=number]{width:7em}li{margin:5px 0}</style>
-<main><header><h1>Total War</h1><a href="../globe-distance/">Distance map</a></header><output id="status" role="status">Connecting…</output>
+<style>*{box-sizing:border-box}body{margin:0;background:#f0eadc;color:#202d27;font:16px/1.5 system-ui}main{max-width:760px;margin:auto;padding:32px 18px}header{border-bottom:3px double #879486;display:flex;align-items:baseline;justify-content:space-between}h1,h2{font-family:Georgia,serif}section{background:#fffaf0;padding:20px;margin:18px 0;border:1px solid #c6c3af;border-radius:8px}button,input,select{font:inherit;padding:8px;border:1px solid #a2aa99;border-radius:4px;max-width:100%}button{background:#294a3e;color:white;cursor:pointer;margin:4px}label{display:block;margin:8px 0}a{color:#294a3e}output{display:block;color:#813820}input[type=number]{width:7em}li{margin:5px 0}#atlas{position:fixed;inset:0;overflow:auto;background:#e7dabe}#canvas{height:100%;width:100%;display:grid;place-items:center}#canvas svg{width:100%;height:100%}#canvas g[id^=Territory-]{cursor:pointer}#canvas #Territory-labels,#canvas #Rivers,#canvas #Arctic-territory-divider{pointer-events:none}#canvas .claimed :is(path,polygon,polyline){fill:var(--owner-color)!important}#canvas .selected :is(path,polygon){stroke:#fff!important;stroke-width:3px!important}main{position:absolute;top:12px;left:12px;width:min(325px,calc(100% - 76px));padding:0;max-height:94dvh;overflow:auto;border-radius:9px;background:#fffaf2f2;box-shadow:0 3px 18px #29200d30}header,section{margin:0;padding:10px 14px;border:0;background:transparent}header{border-bottom:1px solid #cabca2}h1{font-size:20px;margin:0}h2,h3{font-size:16px;margin:8px 0}header a,small{font-size:12px}summary{font-weight:650;cursor:pointer}output:not(:empty){padding:6px 14px}p{margin:7px 0}p:empty{display:none}nav{position:fixed;bottom:12px;right:12px}nav button{background:#112539;width:42px;height:42px}button{background:#183547}input,select{min-width:0}#lobby input{width:100%}</style>
+<div id="atlas"><div id="canvas"></div></div><nav aria-label="Map zoom"><button id="minus" aria-label="Zoom out">−</button><button id="plus" aria-label="Zoom in">+</button></nav><main><header><h1>Total War</h1><a href="../globe-distance/">Distance map</a></header><output id="status" role="status">Connecting…</output>
 <section id="lobby"><label>Player name <input id="name" maxlength="40"></label><button id="create">Create game</button><label>Game code <input id="code" maxlength="8" autocapitalize="characters"></label><button id="join">Join game</button></section>
-<section id="room" hidden><h2 id="title"></h2><p id="turn"></p><button id="exit">Back to lobby</button><div id="host" hidden><h3>Join requests</h3><div id="requests"></div><label>Player <select id="player"></select></label><button id="advance">Set active player</button></div></section>
-<section id="board" hidden><h2>Territories</h2><label>Territory <select id="territory"></select></label><p id="owner"></p><button id="assign" hidden>Assign to selected player</button><h2>Private board</h2><label>Track <select id="stat"><option>Troops in selected territory</option></select></label><p id="balance"></p><label>New amount <input id="amount" type="number" min="0" max="999999" step="1"></label><button id="save">Save amount</button></section></main>
+<section id="room" hidden><details><summary id="title">Game</summary><p id="turn"></p><button id="exit">Back to lobby</button><div id="host" hidden><h3>Join requests</h3><div id="requests"></div><label>Player <select id="player"></select></label><button id="advance">Set active player</button></div></details></section>
+<section id="board" hidden><details id="inspector"><summary>Territory board</summary><label>Territory <select id="territory"></select></label><p id="details"></p><p id="yields"></p><p id="notes"></p><small id="sync">Territory sheet</small><p id="owner"></p><button id="assign" hidden>Assign to selected player</button><h2>Private board</h2><label>Track <select id="stat"><option>Troops in selected territory</option></select></label><p id="balance"></p><label>New amount <input id="amount" type="number" min="0" max="999999" step="1"></label><button id="save">Save amount</button></details></section></main>
 <script type="module">
 import {initializeApp} from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js';
 import {getAuth,signInAnonymously} from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js';
@@ -18,8 +18,79 @@ const app=initializeApp({
   "databaseURL": "https://total-war-board-game-default-rtdb.firebaseio.com"
 });
 const db=getDatabase(app),auth=getAuth(app),el=id=>document.getElementById(id);
-const groups={NA:"High Arctic Islands|Northern Greenland|Southern Arctic Islands|Southern Greenland|Alaska|Northwest Canada|Western Canada|Hudson Bay|Eastern Canada|Pacific Coast|Rockies|Great Plains|Great Lakes|Atlantic Coast|U.S. South",SA:"Northern Andes|Orinoco and Guianas|Central Andes|Amazon Basin|Coastal Brazil|Southern Cone",CA:"Mexico|Caribbean|Central America",EU:"Iceland|Nordic Lands|European Russia|British Isles|Baltic States|France and Netherlands|Central Europe|Poland and Belarus|Iberia|Italy|Balkans|Lower Danube|Ukraine",ME:"Anatolia-Caucasus|Fertile Crescent|Iran|Arabia",AF:"Maghreb|West Sahel|Central Sahel|Nile Basin|Horn of Africa|Gulf of Guinea|Congo Basin|East Africa|Angola Namibia|Southern Africa|Madagascar",SIB:"Western Siberia|Arctic Siberia|Central Siberia|Russian Far East|Pacific Russia",EA:"Caspian Steppe|Central Asia|Mongolia|Indus Frontier|Western China|Eastern China|Korea|Japan|India|Bengal and Myanmar|Indochina|Philippines|Malay Archipelago|New Guinea",OC:"Western Australia|Eastern Australia|New Zealand"};
-for(const [prefix,names] of Object.entries(groups)) names.split('|').forEach((n,i)=>el('territory').add(new Option(n,prefix+'-'+String(i+1).padStart(2,'0'))));
+const fields=['Food','Wood','Stone','Metal','Fuel','Ore'];
+const snapshot=[["Territory ID","Territory","Region","Biome","Travel Time","Food","Wood","Stone","Metal","Fuel","Ore","Notes"],["NA-01","High Artic Islands","North America","Ice","Extreme x2","1","1","1","1","1","1"],["NA-02","Northern Greenland","North America","Ice","Extreme x2","1","1","1","1","1","1"],["NA-03","Southern Arctic Islands","North America","Tundra","Hard x1.5","1","1","1","1","1","1"],["NA-04","Southern Greenland","North America","Ice","Extreme x2","1","1","1","1","1","1"],["NA-05","Alaska","North America","Mountains","Hard x1.5","1","1","1","1","1","1"],["NA-06","Northwest Canada","North America","Tundra","Hard x1.5","1","1","1","1","1","1"],["NA-07","Western Canada","North America","Pine Forest","Moderate x1.25","1","1","1","1","1","1"],["NA-08","Hudson Bay","North America","Pine Forest","Hard x1.5","1","1","1","1","1","1"],["NA-09","Eastern Canada","North America","Woodland","Moderate x1.25","1","1","1","1","1","1"],["NA-10","Pacific Coast","North America","Woodland","Moderate x1.25","1","1","1","1","1","1"],["NA-11","Rockies","North America","Mountains","Hard x1.5","1","1","1","1","1","1"],["NA-12","Great Plains","North America","Plains","Easy x1","1","1","1","1","1","1"],["NA-13","Great Lakes","North America","Woodland","Easy x1","1","1","1","1","1","1"],["NA-14","Atlantic Coast","North America","Woodland","Moderate x1.25","1","1","1","1","1","1"],["NA-15","US South","North America","Woodland","Easy x1","1","1","1","1","1","1"],["CA-01","Mexico","Central America","Dry Hills","Moderate x1.25","1","1","1","1","1","1"],["CA-02","Caribbean","Central America","Jungle","Moderate x1.25","1","1","1","1","1","1"],["CA-03","Central America","Central America","Jungle","Hard x1.5","1","1","1","1","1","1"],["SA-01","Northern Andes","South America","Mountains","Hard x1.5","1","1","1","1","1","1"],["SA-02","Orinoco and Guianas","South America","Jungle","Hard x1.5","1","1","1","1","1","1"],["SA-03","Central Andes","South America","Mountains","Extreme x2","1","1","1","1","1","1"],["SA-04","Amazon Basin","South America","Jungle","Hard x1.5","1","1","1","1","1","1"],["SA-05","Coastal Brazil","South America","Savanna","Moderate x1.25","1","1","1","1","1","1"],["SA-06","Southern Cone","South America","Plains","Easy x1","1","1","1","1","1","1"],["EU-01","Iceland","Europe","Tundra","Hard x1.5","1","1","1","1","1","1"],["EU-02","Nordic lands","Europe","Pine Forest","Moderate x1.25","1","1","1","1","1","1"],["EU-03","European Russia","Europe","Woodland","Moderate x1.25","1","1","1","1","1","1"],["EU-04","British Isles","Europe","Woodland","Easy x1","1","1","1","1","1","1"],["EU-05","Baltic states","Europe","Woodland","Easy x1","1","1","1","1","1","1"],["EU-06","France and Netherlands","Europe","Plains","Easy x1","1","1","1","1","1","1"],["EU-07","Central Europe","Europe","Mountains","Hard x1.5","1","1","1","1","1","1"],["EU-08","Poland and Belarus","Europe","Plains","Easy x1","1","1","1","1","1","1"],["EU-09","Iberia","Europe","Dry Hills","Moderate x1.25","1","1","1","1","1","1"],["EU-10","Italy","Europe","Dry Hills","Moderate x1.25","1","1","1","1","1","1"],["EU-11","Bulkans","Europe","Mountains","Hard x1.5","1","1","1","1","1","1"],["EU-12","Lower Danube","Europe","River Valley","Easy x1","1","1","1","1","1","1"],["EU-13","Ukraine","Europe","Plains","Easy x1","1","1","1","1","1","1"],["ME-01","Antolia-Caucasus","Middle East","Mountains","Hard x1.5","1","1","1","1","1","1"],["ME-02","Fertile Crescent","Middle East","River Valley","Moderate x1.25","1","1","1","1","1","1"],["ME-03","Iran","Middle East","Dry Hills","Hard x1.5","1","1","1","1","1","1"],["ME-04","Arabia","Middle East","Desert","Hard x1.5","1","1","1","1","1","1"],["AF-01","Maghreb","Africa","Desert","Hard x1.5","1","1","1","1","1","1"],["AF-02","West Sahel","Africa","Dry Grassland","Moderate x1.25","1","1","1","1","1","1"],["AF-03","Central Sahel","Africa","Dry Grassland","Moderate x1.25","1","1","1","1","1","1"],["AF-04","Nile Basin","Africa","River Valley","Easy x1","1","1","1","1","1","1"],["AF-05","Horn of Africa","Africa","Dry Hills","Hard x1.5","1","1","1","1","1","1"],["AF-06","Gulf of Guinea","Africa","Jungle","Hard x1.5","1","1","1","1","1","1"],["AF-07","Congo Basin","Africa","Jungle","Hard x1.5","1","1","1","1","1","1"],["AF-08","East Africa","Africa","Savanna","Moderate x1.25","1","1","1","1","1","1"],["AF-09","Angola Namibia","Africa","Dry Grassland","Moderate x1.25","1","1","1","1","1","1"],["AF-10","Southern Africa","Africa","Savanna","Moderate x1.25","1","1","1","1","1","1"],["AF-11","Madagascar","Africa","Woodland","Moderate x1.25","1","1","1","1","1","1"],["SI-01","Western Siberia","Siberia","Pine Forest","Moderate x1.25","1","1","1","1","1","1"],["SI-02","Arctic Siberia","Siberia","Tundra","Extreme x2","1","1","1","1","1","1"],["SI-03","Central Siberia","Siberia","Pine Forest","Hard x1.5","1","1","1","1","1","1"],["SI-04","Russian Far East","Siberia","Pine Forest","Hard x1.5","1","1","1","1","1","1"],["SI-05","Pacific Russia","Siberia","Tundra","Hard x1.5","1","1","1","1","1","1"],["AS-01","Caspian Steppe","Asia","Plains","Easy x1","1","1","1","1","1","1"],["AS-02","Central Asia","Asia","Dry Grassland","Moderate x1.25","1","1","1","1","1","1"],["AS-03","Mongolia","Asia","Dry Grassland","Moderate x1.25","1","1","1","1","1","1"],["AS-04","Indus Frontier","Asia","River Valley","Moderate x1.25","1","1","1","1","1","1"],["AS-05","Western China","Asia","Mountains","Hard x1.5","1","1","1","1","1","1"],["AS-06","Eastern China","Asia","River Valley","Easy x1","1","1","1","1","1","1"],["AS-07","Korea","Asia","Mountains","Moderate x1.25","1","1","1","1","1","1"],["AS-08","Japan","Asia","Mountains","Hard x1.5","1","1","1","1","1","1"],["AS-09","India","Asia","Plains","Easy x1","1","1","1","1","1","1"],["AS-10","Bengal and Myanmar","Asia","River Valley","Moderate x1.25","1","1","1","1","1","1"],["AS-11","Indochina","Asia","Jungle","Hard x1.5","1","1","1","1","1","1"],["AS-12","Philippines","Asia","Jungle","Moderate x1.25","1","1","1","1","1","1"],["AS-13","Malay Archipelago","Asia","Jungle","Hard x1.5","1","1","1","1","1","1"],["AS-14","New Guinea","Asia","Jungle","Hard x1.5","1","1","1","1","1","1"],["OC-01","Western Australia","Oceania","Desert","Hard x1.5","1","1","1","1","1","1"],["OC-02","Eastern Australia","Oceania","Dry Grassland","Moderate x1.25","1","1","1","1","1","1"],["OC-03","New Zealand","Oceania","Mountains","Moderate x1.25","1","1","1","1","1","1"]];
+const shapes={"high-arctic-islands":"NA-01","northern-greenland":"NA-02","southern-arctic-islands":"NA-03","southern-greenland":"NA-04","alaska":"NA-05","northwest-canada":"NA-06","western-canada":"NA-07","hudson-bay":"NA-08","eastern-canada":"NA-09","pacific-coast":"NA-10","rockies":"NA-11","great-plains":"NA-12","great-lakes":"NA-13","atlantic-coast":"NA-14","u-s-south":"NA-15","mexico":"CA-01","caribbean":"CA-02","central-america":"CA-03","northern-andes":"SA-01","orinoco-guianas":"SA-02","central-andes":"SA-03","amazon-basin":"SA-04","coastal-brazil":"SA-05","southern-cone":"SA-06","iceland":"EU-01","nordic-lands":"EU-02","european-russia":"EU-03","british-isles":"EU-04","baltic-states":"EU-05","france-benelux":"EU-06","central-europe":"EU-07","poland-belarus":"EU-08","iberia":"EU-09","italy":"EU-10","balkans":"EU-11","lower-danube":"EU-12","ukraine":"EU-13","anatolia-caucasus":"ME-01","fertile-crescent":"ME-02","iran":"ME-03","arabia":"ME-04","maghreb":"AF-01","west-sahel":"AF-02","central-sahel":"AF-03","nile-basin":"AF-04","horn-of-africa":"AF-05","gulf-of-guinea":"AF-06","congo-basin":"AF-07","east-africa":"AF-08","angola-namibia":"AF-09","southern-africa":"AF-10","madagascar":"AF-11","western-siberia":"SI-01","arctic-siberia":"SI-02","central-siberia":"SI-03","russian-far-east":"SI-04","chukotka-kamchatka":"SI-05","caspian-steppe":"AS-01","central-asia":"AS-02","mongolia":"AS-03","indus-frontier":"AS-04","western-china":"AS-05","eastern-china":"AS-06","korea":"AS-07","japan":"AS-08","indian-realm":"AS-09","bengal-myanmar":"AS-10","indochina":"AS-11","philippines":"AS-12","malay-archipelago":"AS-13","new-guinea":"AS-14","western-australia":"OC-01","eastern-australia":"OC-02","new-zealand":"OC-03"};
+const gameId=id=>id.replace(/^SI-/,'SIB-').replace(/^AS-/,'EA-');
+let catalog=new Map(), svg, zoom=1;
+function useRows(rows){
+ const [headers,...body]=rows;
+ if(!headers.includes('Territory ID')||!headers.includes('Territory'))throw Error('Missing territory headers');
+ const next=new Map();
+ for(const cells of body){
+  const row=Object.fromEntries(headers.map((h,i)=>[h,String(cells[i]??'').trim()]));
+  const id=row['Territory ID'];
+  if(!id&&!row.Territory)continue;
+  if(!/^[A-Z0-9_-]+$/i.test(id)||!row.Territory||next.has(gameId(id)))throw Error('Check territory IDs');
+  next.set(gameId(id),row);
+ }
+ if(!next.size)throw Error('Empty sheet');
+ const selected=el('territory').value;
+ catalog=next;
+ el('territory').replaceChildren(...Array.from(next,([id,r])=>new Option(r.Territory,id)));
+ if(next.has(selected))el('territory').value=selected;
+}
+useRows(snapshot);
+function refreshSheet(){
+ const script=document.createElement('script');
+ const handler='territorySheet'+Date.now();
+ const cleanup=()=>{clearTimeout(timer);script.remove();window[handler]=()=>{};setTimeout(()=>delete window[handler],60000)};
+ const failed=()=>{el('sync').textContent='Sheet unavailable · showing last loaded values';cleanup()};
+ const timer=setTimeout(failed,15000);
+ window[handler]=result=>{
+  try{
+   const t=result.table;
+   useRows([t.cols.map(c=>c.label.trim()),...t.rows.map(r=>r.c.map(c=>c?.f??c?.v??''))]);
+   render();el('sync').textContent='Synced with territory sheet';cleanup();
+  }catch{failed()}
+ };
+ script.onerror=failed;
+ script.src='https://docs.google.com/spreadsheets/d/1WirZjDt-2ZWJUgDAXewVxMvk7tGXs-KjkDiIs0lBe4s/gviz/tq?sheet=Sheet1&headers=1&tqx=responseHandler:'+handler;
+ document.head.append(script);
+}
+function paint(){
+ if(!svg)return;
+ for(const [slug,id] of Object.entries(shapes)){
+  const group=svg.querySelector('#Territory-'+slug);
+  const player=owners[gameId(id)];
+  let hash=0;
+  for(const c of player||'')hash=(hash*31+c.charCodeAt(0))>>>0;
+  group.style.setProperty('--owner-color',player?'hsl('+hash%360+' 58% 60%)':'');
+  group.classList.toggle('claimed',Boolean(player));
+  group.classList.toggle('selected',gameId(id)===el('territory').value&&!el('board').hidden);
+ }
+}
+async function loadBoard(){
+ const response=await fetch('../globe-distance/');if(!response.ok)throw Error();
+ const doc=new DOMParser().parseFromString(await response.text(),'text/html');
+ svg=document.importNode(doc.querySelector('svg.board'),true);
+ el('canvas').append(svg);
+ svg.addEventListener('click',e=>{
+  const slug=e.target.closest('g[id^="Territory-"]')?.id.slice(10);
+  const id=shapes[slug];
+  if(!id||!catalog.has(gameId(id))||el('board').hidden)return;
+  el('territory').value=gameId(id);el('territory').dispatchEvent(new Event('change'));el('inspector').open=true;
+ });
+ paint();
+}
+function resizeMap(factor){
+ const p=el('atlas'),old=zoom;
+ zoom=Math.max(1,Math.min(8,zoom*factor));
+ const x=(p.scrollLeft+p.clientWidth/2)/old,y=(p.scrollTop+p.clientHeight/2)/old;
+ el('canvas').style.width=zoom*100+'%';el('canvas').style.height=zoom*100+'%';
+ p.scrollTo(x*zoom-p.clientWidth/2,y*zoom-p.clientHeight/2);
+}
+el('plus').onclick=()=>resizeMap(1.5);el('minus').onclick=()=>resizeMap(1/1.5);
 for(const n of ['Food','Wood','Stone','Metal','Fuel','Ore']) el('stat').add(new Option(n,n));
 let uid,code,members={},owners={},stats={},active;
 const path=(key='')=>ref(db,'games/'+code+'/'+key);
@@ -28,7 +99,7 @@ const failure=e=>message(e.message);
 function action(id,fn){el(id).onclick=async()=>{el(id).disabled=true;try{await fn()}catch(e){failure(e)}finally{el(id).disabled=false}}}
 const watch=(key,fn)=>onValue(path(key),s=>fn(s.val()),failure);
 const statKey=()=>el('stat').selectedIndex===0?'troops-'+el('territory').value:el('stat').value;
-function render(){el('turn').textContent='Active player: '+(members[active]||'Awaiting selection');el('owner').textContent='Owner: '+(members[owners[el('territory').value]]||'Unclaimed');el('balance').textContent='Current amount: '+(stats[statKey()]||0)}
+function render(){const row=catalog.get(el('territory').value);if(row){el('details').textContent=[row.Region,row.Biome,row['Travel Time']].filter(Boolean).join(' · ');el('yields').textContent=fields.filter(k=>row[k]).map(k=>k+' '+row[k]).join(' · ');el('notes').textContent=row.Notes||''}paint();el('turn').textContent='Active player: '+(members[active]||'Awaiting selection');el('owner').textContent='Owner: '+(members[owners[el('territory').value]]||'Unclaimed');el('balance').textContent='Current amount: '+(stats[statKey()]||0)}
 el('territory').onchange=el('stat').onchange=()=>{el('amount').value='';render()};
 async function openRoom(creating){
  const name=el('name').value.trim();if(!name)throw Error('Enter your player name.');
@@ -49,5 +120,5 @@ action('advance',()=>set(path('turn'),el('player').value));
 action('assign',()=>set(path('owners/'+el('territory').value),el('player').value));
 action('save',async()=>{const n=el('amount').valueAsNumber;if(!Number.isInteger(n)||n<0||n>999999)throw Error('Enter a whole number from 0 to 999999.');await set(path('private/'+uid+'/'+statKey()),n);el('amount').value='';message('Amount saved.')});
 el('exit').onclick=()=>{localStorage.removeItem('tw-room');location.reload()};
-try{await auth.authStateReady();uid=(auth.currentUser||(await signInAnonymously(auth)).user).uid;message('');el('name').value=localStorage.getItem('tw-name')||'';el('code').value=localStorage.getItem('tw-room')||'';action('create',()=>openRoom(true));action('join',()=>openRoom(false));if(el('code').value&&el('name').value)await openRoom(false)}catch(e){failure(e)}
+refreshSheet();setInterval(()=>{if(!document.hidden)refreshSheet()},60000);loadBoard().catch(()=>message('Map unavailable. Use the territory list.'));try{await auth.authStateReady();uid=(auth.currentUser||(await signInAnonymously(auth)).user).uid;message('');el('name').value=localStorage.getItem('tw-name')||'';el('code').value=localStorage.getItem('tw-room')||'';action('create',()=>openRoom(true));action('join',()=>openRoom(false));if(el('code').value&&el('name').value)await openRoom(false)}catch(e){failure(e)}
 </script></html>
