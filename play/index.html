@@ -31,6 +31,46 @@ nav { grid-area: zoom; justify-self: end; }
   main, #wallet { max-height: none; }
   #wallet { width: clamp(106px, 27vw, 150px); }
 }
+
+/* Match the measurement map's distance readout. */
+main, #wallet, nav {
+  --navy: #112539;
+  --secondary: #d6e0e9;
+  --accent: #a8d5ff;
+  --divider: #ffffff42;
+  color: white;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  color-scheme: dark;
+}
+main, #wallet {
+  background: #112539f2;
+  border: 1px solid #ffffff70;
+  border-radius: 8px;
+  box-shadow: 0 1px 5px #0003;
+}
+main :is(h1,h2,h3), #turn, #wallet h2 { font-family: inherit; }
+header, article, #room > details, #walletRows > div { border-color: var(--divider); }
+#counter, #prompt, #details, #notes, #sync { color: var(--secondary); }
+#phase, main a, #holdingList button { color: var(--accent); }
+#walletRows b { color: white; }
+#status, #room:has(#requests button) > details > summary:after { color: #ffdb9e; }
+main button, #wallet button, nav button {
+  background: var(--navy);
+  border-color: #ffffff70;
+  color: white;
+}
+main :is(#create,#join,#next,#advance,#save,#assign) { background: #154d86; }
+main input, main select, #wallet input {
+  background: #0c1e30;
+  color: white;
+  border-color: #7f96ab;
+}
+:is(main,#wallet,nav) :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+:is(main,#wallet,nav) button:disabled { opacity: .65; }
+@media (hover:hover) {
+  :is(main,#wallet,nav) button:enabled:hover { border-color: var(--accent); }
+  :is(main,#wallet) summary:hover, #holdingList button:hover { color: var(--accent); text-decoration: underline; }
+}
 </style>
 <div id="atlas"><div id="canvas"></div></div><nav aria-label="Map zoom"><button id="minus" aria-label="Zoom out">−</button><button id="plus" aria-label="Zoom in">+</button></nav><main><header><h1>Total War</h1><a href="../globe-distance/">Distance map</a></header><output id="status" role="status">Connecting…</output>
 <section id="lobby"><label>Player name <input id="name" maxlength="40"></label><button id="create">Create game</button><label>Game code <input id="code" maxlength="8" autocapitalize="characters"></label><button id="join">Join game</button></section>
