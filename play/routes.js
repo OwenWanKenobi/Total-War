@@ -196,7 +196,7 @@ const Geo = (() => {
     return coordinates;
   }
 
-  return { map, worldWidth, unproject, inverse };
+  return { map, worldWidth, unproject, inverse, route };
 })();
 
 let cells, centers, width, height, scale, west, north;
@@ -227,24 +227,55 @@ function search(request,sea){
   const [cost,i]=pop();if(cost!==distance[i])continue;
   if(cells[i]===from){
    const steps=[];for(let j=i;j!==-1;j=prev[j])steps.push(j);
-   const parts=[],points=[];let total=0,weighted=0;
-   function add(id,d){
-    if(!parts.length||parts.at(-1).id!==id)parts.push({id,miles:0});
-    parts.at(-1).miles+=d;total+=d;weighted+=d*(request.factors[id]||1);
+   // Replace staircase edges with the longest legal geodesic legs.
+   const first=point(steps[0]),second=point(steps[1]);
+   let dx=second.x-first.x;
+   if(Math.abs(dx)>Geo.worldWidth/2)dx-=Math.sign(dx)*Geo.worldWidth;
+   const stops=[{x:first.x+dx/2,y:(first.y+second.y)/2},...steps.slice(1).map(point)];
+   const points=[],parts=[];let total=0,weighted=0,enteredTarget=false;
+   function leg(a,b){
+    const start=Geo.unproject(a.x,a.y),end=Geo.unproject(b.x,b.y),m=Geo.inverse(start,end);
+    const curve=Geo.route(start,end,m);
+    const pieces=[];let reached=enteredTarget;
+    for(let n=1;n<curve.length;n++){
+     const p=curve[n-1],q=curve[n],len=miles(p,q);
+     const count=Math.max(1,Math.ceil(Math.hypot(q.x-p.x,q.y-p.y)/(scale/5)));
+     for(let h=0;h<count;h++){
+      const t=(h+.5)/count,x=Math.floor((p.x+(q.x-p.x)*t-west)/scale);
+      const y=Math.floor((p.y+(q.y-p.y)*t-north)/scale);
+      const cell=neighbor((x%width+width)%width,y);
+      if(!pass(cell))return null;
+      const id=cells[cell];
+      if(reached&&id!==to&&!allowed.includes(to))return null;
+      if(id===to)reached=true;
+      const last=pieces.at(-1);
+      if(last?.id===id)last.miles+=len/count;else pieces.push({id,miles:len/count});
+     }
+    }
+    return {curve,pieces,reached};
    }
-   for(let k=1;k<steps.length;k++){
-    const a=point(steps[k-1]),b=point(steps[k]);let dx=b.x-a.x;
-    if(Math.abs(dx)>Geo.worldWidth/2)dx-=Math.sign(dx)*Geo.worldWidth;
-    const mid={x:a.x+dx/2,y:(a.y+b.y)/2};
-    if(k===1)points.push(mid);else add(cells[steps[k-1]],miles(a,mid));
-    add(cells[steps[k]],miles(mid,b));points.push(b);
+   for(let j=0;j<stops.length-1;){
+    let k=stops.length-1,result=leg(stops[j],stops[k]);
+    while(!result&&k>j+1){k=j+Math.max(1,Math.floor((k-j)/2));result=leg(stops[j],stops[k])}
+    if(!result)return null;
+    enteredTarget=result.reached;
+    for(const p of result.curve){
+     const x=west+((p.x-west)%Geo.worldWidth+Geo.worldWidth)%Geo.worldWidth;
+     points.push({x,y:p.y});
+    }
+    for(const piece of result.pieces){
+     const last=parts.at(-1);
+     if(last?.id===piece.id)last.miles+=piece.miles;else parts.push(piece);
+     total+=piece.miles;weighted+=piece.miles*(request.factors[piece.id]||1);
+    }
+    j=k;
    }
    return {points,parts,total,weighted,turns:Math.max(1,Math.ceil(weighted/1000))};
   }
   const x=i%width,y=Math.floor(i/width);
   for(let k=0;k<dirs.length;k++){
    const [dx,dy]=dirs[k],j=neighbor(x+dx,y+dy);
-   if(!pass(j))continue;
+   if(!pass(j)||(!allowed.includes(to)&&cells[j]===to&&cells[i]!==to))continue;
    if(dx&&dy&&(!pass(neighbor(x+dx,y))||!pass(neighbor(x,y+dy))))continue;
    const next=cost+costs[y][k]*(cells[j]===from ? .5 : 1);
    if(next>=distance[j])continue;distance[j]=next;prev[j]=i;push(j,next);
