@@ -1,18 +1,18 @@
 <!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Total War · Player board</title>
-<style>*{box-sizing:border-box}body{margin:0;background:#f0eadc;color:#202d27;font:16px/1.5 system-ui}main{max-width:760px;margin:auto;padding:32px 18px}header{border-bottom:3px double #879486;display:flex;align-items:baseline;justify-content:space-between}h1,h2{font-family:Georgia,serif}section{background:#fffaf0;padding:20px;margin:18px 0;border:1px solid #c6c3af;border-radius:8px}button,input,select{font:inherit;padding:8px;border:1px solid #a2aa99;border-radius:4px;max-width:100%}button{background:#294a3e;color:white;cursor:pointer;margin:4px}label{display:block;margin:8px 0}a{color:#294a3e}output{display:block;color:#813820}input[type=number]{width:7em}li{margin:5px 0}#atlas{position:fixed;inset:0;overflow:auto;background:#e7dabe}#canvas{height:100%;width:100%;display:grid;place-items:center}#canvas svg{width:100%;height:100%}#canvas g[id^=Territory-]{cursor:pointer}#canvas #Territory-labels,#canvas #Rivers,#canvas #Arctic-territory-divider{pointer-events:none}#canvas .claimed :is(path,polygon,polyline){fill:var(--owner-color)!important}#canvas .selected :is(path,polygon){stroke:#fff!important;stroke-width:3px!important}main{position:absolute;top:12px;left:12px;width:min(325px,calc(100% - 76px));padding:0;max-height:94dvh;overflow:auto;border-radius:9px;background:#fffaf2f2;box-shadow:0 3px 18px #29200d30}header,section{margin:0;padding:10px 14px;border:0;background:transparent}header{border-bottom:1px solid #cabca2}h1{font-size:20px;margin:0}h2,h3{font-size:16px;margin:8px 0}header a,small{font-size:12px}summary{font-weight:650;cursor:pointer}output:not(:empty){padding:6px 14px}p{margin:7px 0}p:empty{display:none}nav{position:fixed;bottom:12px;right:12px}nav button{background:#112539;width:42px;height:42px}button{background:#183547}input,select{min-width:0}#lobby input{width:100%}article{margin-top:8px;border-top:1px solid #c6c3af;padding-top:8px}.quick,.cardhead,.entry,.resource{display:flex;align-items:center;gap:6px}.cardhead,.resource{justify-content:space-between}.cardhead select{font-weight:bold;flex:1}.entry input,.entry select{flex:1}.resource input{width:5em}.quick button{font-size:13px;margin:0}.entry button,.cardhead button{margin:0}#inspector details{margin-top:10px;font-size:14px}#room p{margin:0}#room summary{font-size:13px}#board{padding-top:0}.cardhead button{padding:2px 10px}#resources label{margin:4px 0}#amount{width:6em}</style>
+<style>*{box-sizing:border-box}body{margin:0;background:#f0eadc;color:#202d27;font:16px/1.5 system-ui}main{max-width:760px;margin:auto;padding:32px 18px}header{border-bottom:3px double #879486;display:flex;align-items:baseline;justify-content:space-between}h1,h2{font-family:Georgia,serif}section{background:#fffaf0;padding:20px;margin:18px 0;border:1px solid #c6c3af;border-radius:8px}button,input,select{font:inherit;padding:8px;border:1px solid #a2aa99;border-radius:4px;max-width:100%}button{background:#294a3e;color:white;cursor:pointer;margin:4px}label{display:block;margin:8px 0}a{color:#294a3e}output{display:block;color:#813820}input[type=number]{width:7em}li{margin:5px 0}#atlas{position:fixed;inset:0;overflow:auto;background:#e7dabe}#canvas{height:100%;width:100%;display:grid;place-items:center}#canvas svg{width:100%;height:100%}#canvas g[id^=Territory-]{cursor:pointer}#canvas #Territory-labels,#canvas #Rivers,#canvas #Arctic-territory-divider{pointer-events:none}#canvas .claimed :is(path,polygon,polyline){fill:var(--owner-color)!important}#canvas .selected :is(path,polygon){stroke:#fff!important;stroke-width:3px!important}main{position:absolute;top:12px;left:12px;width:min(325px,calc(100% - 76px));padding:0;max-height:94dvh;overflow:auto;border-radius:9px;background:#fffaf2f2;box-shadow:0 3px 18px #29200d30}header,section{margin:0;padding:10px 14px;border:0;background:transparent}header{border-bottom:1px solid #cabca2}h1{font-size:20px;margin:0}h2,h3{font-size:16px;margin:8px 0}header a,small{font-size:12px}summary{font-weight:650;cursor:pointer}output:not(:empty){padding:6px 14px}p{margin:7px 0}p:empty{display:none}nav{position:fixed;bottom:12px;right:12px}nav button{background:#112539;width:42px;height:42px}button{background:#183547}input,select{min-width:0}#lobby input{width:100%}article{margin-top:8px;border-top:1px solid #c6c3af;padding-top:8px}.quick,.cardhead,.entry,.resource{display:flex;align-items:center;gap:6px}.cardhead,.resource{justify-content:space-between}.cardhead select{font-weight:bold;flex:1}.entry input,.entry select{flex:1}.resource input{width:5em}.quick button{font-size:13px;margin:0}.entry button,.cardhead button{margin:0}#inspector details{margin-top:10px;font-size:14px}#room p{margin:0}#room summary{font-size:13px}#board{padding-top:0}.cardhead button{padding:2px 10px}#resources label{margin:4px 0}#amount{width:6em}#wallet{position:fixed;right:12px;top:12px;width:172px;background:#fffaf2f5;border:1px solid #ab9979;border-radius:10px;padding:12px;box-shadow:0 2px 12px #29200d28}#wallet h2{font:600 19px Georgia,serif;margin:0 0 7px}#walletRows>div{display:flex;justify-content:space-between;align-items:center;border-top:1px solid #d8cdb8;padding:4px 0}#walletRows b{font-variant-numeric:tabular-nums;color:#183547}#wallet details{font-size:13px;margin-top:7px}#counter{color:#64634c}#turn{font:600 24px Georgia,serif;margin:0 0 5px}#phase{color:#294a3e}#prompt{font-size:14px}#next{margin:3px 0 8px}#room>details{border-top:1px solid #d8cdb8;padding-top:6px}.quick{align-items:flex-start;flex-wrap:wrap}#holdings summary{padding:5px}#holdingList{max-height:20vh;overflow:auto}#holdingList button{display:block;background:transparent;color:#183547;text-align:left;margin:0;border:0}#room:has(#requests button)>details>summary:after{content:" · Join request";color:#973d16}#status:empty{display:none}@media(max-width:560px){main{left:6px;top:6px;width:calc(100% - 128px);max-height:84dvh}#wallet{right:5px;top:6px;width:112px;padding:8px}#wallet h2{font-size:16px}#wallet .resource{flex-wrap:wrap}#wallet details[open]{max-height:50vh;overflow:auto}header{flex-wrap:wrap}#turn{font-size:20px}.entry{flex-wrap:wrap}}</style>
 <div id="atlas"><div id="canvas"></div></div><nav aria-label="Map zoom"><button id="minus" aria-label="Zoom out">−</button><button id="plus" aria-label="Zoom in">+</button></nav><main><header><h1>Total War</h1><a href="../globe-distance/">Distance map</a></header><output id="status" role="status">Connecting…</output>
 <section id="lobby"><label>Player name <input id="name" maxlength="40"></label><button id="create">Create game</button><label>Game code <input id="code" maxlength="8" autocapitalize="characters"></label><button id="join">Join game</button></section>
-<section id="room" hidden><p id="turn"></p><details><summary id="title">Game</summary><button id="exit">Back to lobby</button><div id="host" hidden><div id="requests"></div><label>Player <select id="player"></select></label><button id="advance">Set active player</button></div></details></section>
-<section id="board" hidden><div class="quick"><button id="find">Find territory</button><button id="bag">Resources</button></div>
+<section id="room" hidden><small id="counter"></small><h2 id="turn">Waiting for approval</h2><strong id="phase"></strong><p id="prompt"></p><button id="next" hidden></button><details><summary id="title">Game</summary><button id="exit">Back to lobby</button><div id="host" hidden><div id="requests"></div><div id="setup"><label>First player <select id="player"></select></label><button id="advance">Start turns</button></div></div></details></section>
+<section id="board" hidden><div class="quick"><button id="find">Choose territory</button><details id="holdings"><summary id="holdingTitle">My territories</summary><div id="holdingList"></div></details></div>
 <article id="inspector" hidden><div class="cardhead"><select id="territory" aria-label="Territory"></select><button id="closeCard" aria-label="Close territory">×</button></div><p id="owner"></p>
-<label for="amount">Your troops</label><div class="entry"><input id="amount" type="number" min="0" max="999999" inputmode="numeric"><button id="save">Save</button></div>
-<div id="ownership" hidden><label for="newOwner">Assign territory</label><div class="entry"><select id="newOwner"></select><button id="assign" hidden>Assign</button></div></div>
+<label for="amount">Your troops</label><div class="entry"><input id="amount" type="number" min="0" max="999999" inputmode="numeric"><button id="save">Save troops</button></div>
+<div id="ownership" hidden><label for="newOwner">Assign territory</label><div class="entry"><select id="newOwner"></select><button id="assign" hidden>Set owner</button></div></div>
 <details><summary>Territory details</summary><p id="details"></p><p id="yields"></p><p id="notes"></p><small id="sync">Territory sheet</small></details></article>
-<article id="inventory" hidden><div class="cardhead"><strong>Your resources</strong><button id="closeBag" aria-label="Close resources">×</button></div><div id="resources"></div></article></section></main>
+</section></main><aside id="wallet" hidden><h2>My resources</h2><div id="walletRows"></div><details><summary>Adjust amounts</summary><div id="resources"></div></details></aside>
 <script type="module">
 import {initializeApp} from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js';
 import {getAuth,signInAnonymously} from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js';
-import {getDatabase,ref,get,set,update,onValue} from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js';
+import {getDatabase,ref,get,set,update,onValue,increment} from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js';
 const app=initializeApp({
   "apiKey": "AIzaSyDvmN31v1VzLyFFZ_LT3LZqnlGbtb-UoNI",
   "authDomain": "total-war-board-game.firebaseapp.com",
@@ -56,7 +56,7 @@ function refreshSheet(){
   try{
    const t=result.table;
    useRows([t.cols.map(c=>c.label.trim()),...t.rows.map(r=>r.c.map(c=>c?.f??c?.v??''))]);
-   render();el('sync').textContent='Synced with territory sheet';cleanup();
+   sheetFresh=true;render();el('sync').textContent='Synced with territory sheet';cleanup();
   }catch{failed()}
  };
  script.onerror=failed;
@@ -120,6 +120,9 @@ function resizeMap(factor){
 }
 el('plus').onclick=()=>resizeMap(1.5);el('minus').onclick=()=>resizeMap(1/1.5);
 
+let flow=null,flowReady=false,ownersReady=false,sheetFresh=false,collecting=false,autoTried=0,hostId;
+const steps=['Collect resources','Build & upgrade','Research','Move & attack','Pay upkeep'];
+const instructions=['Add the income from your territories.','Build structures and upgrade settlements.','Choose your technology and pay its cost.','Move troops, resolve battles, and update the map.','Pay upkeep for your settlements and units.'];
 let uid,code,members={},owners={},stats={},active;
 const path=(key='')=>ref(db,'games/'+code+'/'+key);
 const message=s=>el('status').textContent=s;
@@ -129,15 +132,13 @@ const watch=(key,fn)=>onValue(path(key),s=>fn(s.val()),failure);
 const troopKey=()=> 'troops-'+el('territory').value;
 function showCard(){
  el('inspector').hidden=false;
- el('inventory').hidden=true;
+
  el('amount').value=stats[troopKey()]||0;
  render();
 }
 el('find').onclick=()=>{showCard();el('territory').focus()};
 el('closeCard').onclick=()=>{el('inspector').hidden=true;paint()};
-el('closeBag').onclick=()=>el('inventory').hidden=true;
 el('territory').onchange=showCard;
-el('bag').onclick=()=>{el('inspector').hidden=true;el('inventory').hidden=false;render()};
 for(const key of fields){
  const label=document.createElement('label'), input=document.createElement('input');
  label.className='resource';label.textContent=key;input.type='number';input.min=0;input.max=999999;input.id='resource-'+key;
@@ -156,8 +157,8 @@ function render(){
   el('yields').textContent=fields.filter(k=>row[k]).map(k=>k+' '+row[k]).join(' · ');
   el('notes').textContent=row.Notes||'';
  }
- el('turn').textContent='Turn: '+(members[active]||'Awaiting selection');
- el('owner').textContent=members[owners[id]]||'Unclaimed';
+ renderDashboard();
+ el('owner').textContent=owners[id]?'Controlled by '+(members[owners[id]]||'player'):'Unclaimed territory';
  for(const key of fields){const input=el('resource-'+key);if(document.activeElement!==input)input.value=stats[key]||0}
  paint();
 }
@@ -166,7 +167,7 @@ async function openRoom(creating){
  code=creating?Array.from(crypto.getRandomValues(new Uint8Array(8)),v=>'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[v%32]).join(''):el('code').value.trim().toUpperCase();
  if(!/^[A-Z0-9]{8}$/.test(code))throw Error('Enter the 8-character game code.');
  if(creating)await set(path('host'),uid);
- const host=(await get(path('host'))).val();if(!host)throw Error('Game code not found.');
+ const host=(await get(path('host'))).val();hostId=host;if(!host)throw Error('Game code not found.');
  if(host===uid && !(await get(path('members/'+uid))).exists())await set(path('members/'+uid),name);
  if(host===uid && !(await get(path('turn'))).exists())await set(path('turn'),uid);
  if(host!==uid && !(await get(path('members/'+uid))).exists())await set(path('requests/'+uid),name);
@@ -174,9 +175,73 @@ async function openRoom(creating){
  el('lobby').hidden=true;el('room').hidden=false;el('title').textContent='Room '+code;message('Waiting for host approval…');
  if(host===uid){el('host').hidden=false;el('ownership').hidden=false;el('assign').hidden=false;watch('requests',requests=>{el('requests').replaceChildren();for(const [id,n] of Object.entries(requests||{})){const b=document.createElement('button');b.textContent='Approve '+n;b.onclick=()=>update(path(),{['members/'+id]:n,['requests/'+id]:null}).catch(failure);el('requests').append(b)}})}
  let subscribed=false;
- watch('members/'+uid,member=>{if(!member||subscribed)return;subscribed=true;el('board').hidden=false;message('');watch('members',v=>{members=v||{};const last=el('player').value;el('player').replaceChildren(...Object.entries(members).map(([k,n])=>new Option(n,k)));if(members[last])el('player').value=last;const previous=el('newOwner').value;el('newOwner').replaceChildren(...Object.entries(members).map(([k,n])=>new Option(n,k)));el('newOwner').value=members[previous]?previous:uid;render()});watch('owners',v=>{owners=v||{};render()});watch('turn',v=>{active=v;render()});watch('private/'+uid,v=>{stats=v||{};if(document.activeElement!==el('amount'))el('amount').value=stats[troopKey()]||0;render()})});
+ watch('members/'+uid,member=>{if(!member||subscribed)return;subscribed=true;el('board').hidden=false;el('wallet').hidden=false;message('');watch('members',v=>{members=v||{};const last=el('player').value;el('player').replaceChildren(...Object.entries(members).map(([k,n])=>new Option(n,k)));if(members[last])el('player').value=last;const previous=el('newOwner').value;el('newOwner').replaceChildren(...Object.entries(members).map(([k,n])=>new Option(n,k)));el('newOwner').value=members[previous]?previous:uid;render()});watch('owners',v=>{owners=v||{};ownersReady=true;render()});onValue(path('flow'),snap=>{flow=snap.val();flowReady=true;render()},()=>message('Turn tracking needs the updated Firebase rules.'));watch('turn',v=>{active=v;render()});watch('private/'+uid,v=>{stats=v||{};if(document.activeElement!==el('amount'))el('amount').value=stats[troopKey()]||0;render()})});
 }
-action('advance',()=>set(path('turn'),el('player').value));
+function ownedTerritories(){
+ return Object.entries(owners).filter(([,owner])=>owner===uid).map(([id])=>id);
+}
+function nextPlayer(){
+ const players=Object.keys(members).sort((a,b)=>a===b?0:a===hostId?-1:b===hostId?1:a.localeCompare(b));
+ return players[(players.indexOf(flow.player)+1)%players.length];
+}
+for(const key of fields){
+ const row=document.createElement('div'),value=document.createElement('b');
+ value.id='total-'+key;row.append(key,value);el('walletRows').append(row);
+}
+function renderDashboard(){
+ for(const key of fields)el('total-'+key).textContent=(stats[key]||0).toLocaleString();
+ if(el('board').hidden)return;
+ const lands=ownedTerritories();
+ el('holdingTitle').textContent='My territories ('+lands.length+')';
+ el('holdingList').replaceChildren(...lands.map(id=>{
+  const b=document.createElement('button');b.textContent=catalog.get(id)?.Territory||id;
+  b.onclick=()=>{el('territory').value=id;el('holdings').open=false;showCard()};return b;
+ }));
+ if(!lands.length)el('holdingList').textContent='No territories assigned yet.';
+ el('setup').hidden=Boolean(flow);
+ el('advance').disabled=!flowReady;
+ el('next').hidden=!flow||flow.player!==uid;
+ if(!flow){
+  el('counter').textContent='Setup';el('turn').textContent='Prepare the board';
+  el('prompt').textContent=uid===hostId?'Tap territories to assign owners. Open the room menu to start turns.':'Your host assigns starting territories and starts turns.';
+  return;
+ }
+ const mine=flow.player===uid;
+ el('counter').textContent='Turn '+flow.number+' · Step '+(flow.step+1)+' of 5';
+ el('turn').textContent=mine?'Your turn':(members[flow.player]||'Player')+'’s turn';
+ el('phase').textContent=steps[flow.step];
+ el('prompt').textContent=mine?instructions[flow.step]:'Waiting for '+(members[flow.player]||'the active player')+'.';
+ el('next').textContent=flow.step===0?'Collect income':flow.step===4?'End turn':'Continue to '+steps[flow.step+1].toLowerCase();
+ if(mine&&flow.step===0&&ownersReady&&sheetFresh&&!collecting&&autoTried!==flow.number){
+  autoTried=flow.number;collect().catch(failure);
+ }
+}
+async function collect(){
+ if(!flow||flow.step!==0||flow.player!==uid||collecting||!ownersReady)return;
+ collecting=true;
+ try{
+  const totals=Object.fromEntries(fields.map(k=>[k,0]));
+  for(const id of ownedTerritories()){
+   const row=catalog.get(id);
+   if(!row)throw Error('Missing territory in the sheet: '+id);
+   for(const key of fields){
+    const n=Number(row[key]||0);
+    if(!Number.isSafeInteger(n)||n<0)throw Error('Check '+key+' income for '+row.Territory);
+    totals[key]+=n;
+   }
+  }
+  const changes={flow:{...flow,step:1},['private/'+uid+'/collectedTurn']:flow.number};
+  for(const key of fields)if(totals[key])changes['private/'+uid+'/'+key]=increment(totals[key]);
+  await update(path(),changes);
+ }finally{collecting=false}
+}
+action('advance',()=>set(path('flow'),{number:1,step:0,player:el('player').value}));
+action('next',async()=>{
+ if(!flow||flow.player!==uid)return;
+ if(flow.step===0){if(!sheetFresh&&!confirm('Use the last loaded territory yields for this turn?'))return;await collect();return}
+ const next=flow.step===4?{player:nextPlayer(),number:flow.number+1,step:0}:{...flow,step:flow.step+1};
+ await set(path('flow'),next);
+});
 action('assign',()=>set(path('owners/'+el('territory').value),el('newOwner').value));
 action('save',async()=>{await writeCount(troopKey(),el('amount'));message('');el('inspector').hidden=true;paint()});
 el('exit').onclick=()=>{localStorage.removeItem('tw-room');location.reload()};
