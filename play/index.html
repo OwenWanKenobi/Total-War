@@ -91,9 +91,9 @@ main input, main select, #wallet input {
 <section id="board" hidden><div class="quick"><details id="holdings"><summary id="holdingTitle">My territories</summary><div id="holdingList"></div></details></div>
 <article id="inspector"><div class="cardhead"><select id="territory" aria-label="Territory"></select></div><label class="owner-row" for="newOwner">Owner: <select id="newOwner" disabled></select></label>
 <label class="resource" for="amount">Troops:<input id="amount" type="number" min="0" max="999999" step="1" inputmode="numeric"></label>
-<div id="movement" hidden><h3>Move troops</h3><label for="destination">To</label><select id="destination"></select>
-<label for="moveCount">How many?</label><div class="entry"><input id="moveCount" type="number" min="1" step="1" value="1" inputmode="numeric"><button id="moveTroops">Move</button></div></div>
-<div class="territory-details"><h3>Territory details</h3><dl id="details"></dl><h4>Income per turn</h4><dl id="yields"></dl><p id="notes"></p></div></article>
+<div id="movement" hidden><h3>Move troops</h3><small>Drag from your troops to a destination, or choose it below.</small><label for="destination">To</label><select id="destination"></select>
+<label><input type="checkbox" id="ship"> Naval transport available</label><p id="estimate"></p><details><summary>Route details</summary><small id="legs" style="white-space:pre-line"></small></details><label for="moveCount">How many?</label><div class="entry"><input id="moveCount" type="number" min="1" step="1" value="1" inputmode="numeric"><button id="moveTroops" disabled>Send</button></div></div>
+<p id="transit"></p><div class="territory-details"><h3>Territory details</h3><dl id="details"></dl><h4>Income per turn</h4><dl id="yields"></dl><p id="notes"></p></div></article>
 </section></main><aside id="wallet" hidden><h2>Resources</h2><div id="walletRows"></div><details><summary>Adjust</summary><div id="resources"></div></details></aside>
 <script type="module">
 import {initializeApp} from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js';
@@ -160,7 +160,7 @@ function placeBadges(){
   point.x=bounds.left+bounds.width/2;point.y=bounds.bottom;
   const at=point.matrixTransform(svg.getScreenCTM().inverse());
   const badge=document.createElementNS(ns,'g'),box=document.createElementNS(ns,'rect'),number=document.createElementNS(ns,'text');
-  badge.setAttribute('transform','translate('+at.x+' '+(at.y+12)+')');badge.setAttribute('role','button');badge.style.cursor='pointer';
+  badge.setAttribute('transform','translate('+at.x+' '+(at.y+12)+')');badge.dataset.territory=gameId(id);badge.setAttribute('role','button');badge.style.cursor='pointer';
   box.setAttribute('y',-12);box.setAttribute('height',24);box.setAttribute('rx',10);box.setAttribute('fill','#142d3d');box.setAttribute('stroke','white');
   number.setAttribute('text-anchor','middle');number.setAttribute('y',6);number.setAttribute('fill','white');number.style.font='bold 18px system-ui';
   badge.append(box,number);badge.onclick=()=>{el('territory').value=gameId(id);showCard()};svg.append(badge);badges.set(gameId(id),{badge,box,number});
@@ -210,6 +210,8 @@ atlas.addEventListener('pointerdown',e=>{
  if(e.button!==0&&e.button!==2)return;
  if(!contacts.size){moved=false;travel=0}
  contacts.set(e.pointerId,{x:e.clientX,y:e.clientY});
+ const origin=hitTerritory(e.clientX,e.clientY);
+ dragOrigin=contacts.size===1&&e.button===0&&flow?.player===uid&&flow.step===3&&stats['troops-'+origin]>0?origin:null;
  if(contacts.size>1)moved=true;
 });
 window.addEventListener('pointermove',e=>{
@@ -219,17 +221,95 @@ window.addEventListener('pointermove',e=>{
  const after=gesture();
  travel+=Math.hypot(after.x-before.x,after.y-before.y);
  if(travel>4)moved=true;
- if(moved){atlas.classList.add('dragging');transformMap(before.d&&after.d?after.d/before.d:1,before,after)}
+ if(moved&&!dragOrigin){atlas.classList.add('dragging');transformMap(before.d&&after.d?after.d/before.d:1,before,after)}
 });
-function release(e){contacts.delete(e.pointerId);if(!contacts.size)atlas.classList.remove('dragging')}
+function release(e){
+ if(dragOrigin&&moved&&e.type==='pointerup'){
+  const to=hitTerritory(e.clientX,e.clientY);
+  if(to&&to!==dragOrigin){el('territory').value=dragOrigin;showCard();el('destination').value=to;refreshRoute()}
+ }
+ dragOrigin=null;contacts.delete(e.pointerId);if(!contacts.size)atlas.classList.remove('dragging')}
 window.addEventListener('pointerup',release);window.addEventListener('pointercancel',release);
 atlas.addEventListener('contextmenu',e=>e.preventDefault());
 atlas.addEventListener('click',e=>{if(moved){e.stopImmediatePropagation();moved=false}},true);
+let worker,routeLine,preview=null,signature='',token=0,dragOrigin=null;
+const routeIds=[null,...Object.values(shapes).map(gameId)];
+function buildNavigation(){
+ const width=720, world=2*Math.PI*381.648568,scale=world/width,west=1221.9844-world/2,north=0,height=Math.ceil(1728/scale);
+ const canvas=document.createElement('canvas');canvas.width=width;canvas.height=height;
+ const ctx=canvas.getContext('2d',{willReadFrequently:true}),cells=new Uint8Array(width*height);
+ for(const [slug,id] of Object.entries(shapes)){
+  const idx=routeIds.indexOf(gameId(id)),group=svg.querySelector('#Territory-'+slug);
+  ctx.resetTransform();ctx.clearRect(0,0,width,height);
+  for(const shift of [-world,0,world]){
+   ctx.setTransform(1/scale,0,0,1/scale,(shift-west)/scale,-north/scale);
+   for(const shape of group.querySelectorAll('path,polygon')){
+    if(shape.id.startsWith('Border')||getComputedStyle(shape).fill==='none')continue;
+    let p;
+    if(shape.localName==='path')p=new Path2D(shape.getAttribute('d'));
+    else{p=new Path2D();for(let j=0;j<shape.points.length;j++){const v=shape.points.getItem(j);if(j)p.lineTo(v.x,v.y);else p.moveTo(v.x,v.y)}p.closePath()}
+    ctx.fill(p,getComputedStyle(shape).fillRule==='evenodd'?'evenodd':'nonzero');
+   }
+  }
+  const pixels=ctx.getImageData(0,0,width,height).data;
+  for(let i=0;i<cells.length;i++)if(pixels[4*i+3]>=128)cells[i]=idx;
+ }
+ // Choose an on-land center on the largest connected landmass. Inland lakes cannot be used as oceans.
+ const seen=new Uint8Array(cells.length),queue=new Int32Array(cells.length),sizes=[],centers=[];
+ for(let start=0;start<cells.length;start++){
+  if(seen[start])continue;
+  const id=cells[start];let end=1,sx=0,sy=0;queue[0]=start;seen[start]=1;
+  for(let k=0;k<end;k++){
+   const i=queue[k],x=i%width,y=Math.floor(i/width);sx+=x;sy+=y;
+   for(const j of [i+(x===0?width-1:-1),i+(x===width-1?1-width:1),i-width,i+width]){
+    if(j<0||j>=cells.length||seen[j]||cells[j]!==id)continue;
+    seen[j]=1;queue[end++]=j;
+   }
+  }
+  if(id===0){if(start!==0)for(let k=0;k<end;k++)cells[queue[k]]=255;continue}
+  if(end<=(sizes[id]||0))continue;sizes[id]=end;let best=Infinity;
+  for(let k=0;k<end;k++){const i=queue[k],d=(i%width-sx/end)**2+(Math.floor(i/width)-sy/end)**2;
+   if(d<best){best=d;centers[id]=i}}
+ }
+ routeLine=document.createElementNS(svg.namespaceURI,'path');
+ for(const [k,v] of Object.entries({fill:'none',stroke:'#124f88','stroke-width':'3','stroke-linecap':'round','stroke-linejoin':'round','vector-effect':'non-scaling-stroke','pointer-events':'none'}))routeLine.setAttribute(k,v);
+ svg.append(routeLine);
+ worker=new Worker('./routes.js');worker.postMessage({cells,centers,width,height,scale,west,north},[cells.buffer]);
+ worker.onmessage=({data})=>{
+  if(data.token!==token)return;
+  preview=data.route;el('moveTroops').disabled=!preview;
+  if(!preview){el('estimate').textContent=el('ship').checked?'No legal route.':'No land route. A crossing requires naval transport.';return}
+  let last=null;const path=preview.points.map(p=>{const cmd=!last||Math.abs(last.x-p.x)>world/2?'M':'L';last=p;return cmd+p.x.toFixed(1)+' '+p.y.toFixed(1)}).join(' ');
+  routeLine.setAttribute('d',path);
+  el('estimate').textContent=Math.round(preview.total).toLocaleString()+' mi · '+preview.turns+' turn'+(preview.turns===1?'':'s');
+  el('legs').textContent=preview.parts.map(p=>(p.id?catalog.get(routeIds[p.id])?.Territory:'Ocean')+' · '+Math.round(p.miles)+' mi × '+factor(p.id)).join('\n')+'\nAdjusted total: '+Math.round(preview.weighted)+' mi';
+ };
+ refreshRoute();
+}
+function factor(index){const value=catalog.get(routeIds[index])?.['Travel Time']||'';return Number(value.match(/[x×]\s*(\d+(?:\.\d+)?)/i)?.[1])||1}
+function refreshRoute(){
+ if(!worker)return;
+ const from=routeIds.indexOf(el('territory').value),to=routeIds.indexOf(el('destination').value);
+ const allowed=ownedTerritories().map(id=>routeIds.indexOf(id)).filter(id=>id>0),factors=routeIds.map((_,i)=>factor(i));
+ const valid=!el('movement').hidden&&from>0&&to>0&&from!==to;
+ const request={from,to,allowed,factors,ship:el('ship').checked},key=valid?JSON.stringify(request):'off';
+ if(signature===key)return;signature=key;token++;preview=null;routeLine.removeAttribute('d');
+ el('legs').textContent='';el('moveTroops').disabled=true;el('estimate').textContent=valid?'Finding route…':'Select a destination.';
+ if(valid)worker.postMessage({...request,token});
+}
+el('destination').onchange=el('ship').onchange=refreshRoute;
+function hitTerritory(x,y){
+ const hit=document.elementFromPoint(x,y);
+ const badge=hit?.closest('[data-territory]');if(badge)return badge.dataset.territory;
+ const group=hit?.closest('g[id^="Territory-"]');
+ return group?gameId(shapes[group.id.slice(10)]||''):null;
+}
+
 async function loadBoard(){
  const response=await fetch('../globe-distance/');if(!response.ok)throw Error();
  const doc=new DOMParser().parseFromString(await response.text(),'text/html');
  svg=document.importNode(doc.querySelector('svg.board'),true);
- el('canvas').append(svg);placeBadges();
+ el('canvas').append(svg);placeBadges();buildNavigation();
  svg.addEventListener('click',e=>{
   const slug=e.target.closest('g[id^="Territory-"]')?.id.slice(10);
   const id=shapes[slug];
@@ -292,6 +372,8 @@ function render(){
   if(previous!==id && catalog.has(previous))el('destination').value=previous;
   el('moveCount').max=stats['troops-'+id];
  }
+ refreshRoute();
+ el('transit').textContent=Object.entries(stats).filter(([k])=>k.startsWith('trip_')).map(([k,n])=>{const [,to,arrival]=k.split('_');return n+' troops → '+(catalog.get(to)?.Territory||to)+' · '+Math.max(0,Number(arrival)-(stats.travelClock||0))+' turns'}).join(' • ');
  for(const key of fields){const input=el('resource-'+key);if(document.activeElement!==input)input.value=stats[key]||0}
  paint();
 }
@@ -364,6 +446,18 @@ async function collect(){
    }
   }
   const changes={flow:{...flow,step:1},['private/'+uid+'/collectedTurn']:flow.number};
+  const saved=(await get(path('private/'+uid))).val()||{};
+  if(!flow||flow.number!==changes.flow.number||flow.step!==0)return;
+  const clock=(saved.travelClock||0)+1;
+  changes['private/'+uid+'/travelClock']=clock;
+  const arrivals={};
+  for(const [k,n] of Object.entries(saved)){
+   if(!k.startsWith('trip_'))continue;
+   const [,dest,arrival]=k.split('_');
+   if(Number(arrival)>clock)continue;
+   arrivals[dest]=(arrivals[dest]||0)+n;changes['private/'+uid+'/'+k]=null;
+  }
+  for(const [dest,n] of Object.entries(arrivals))changes['private/'+uid+'/troops-'+dest]=increment(n);
   for(const key of fields)if(totals[key])changes['private/'+uid+'/'+key]=increment(totals[key]);
   await update(path(),changes);
  }finally{collecting=false}
@@ -392,9 +486,12 @@ action('moveTroops',async()=>{
  const from=el('territory').value,to=el('destination').value,n=el('moveCount').valueAsNumber;
  if(!catalog.has(to)||from===to)throw Error('Choose a different destination.');
  if(!Number.isInteger(n)||n<1||n>(stats['troops-'+from]||0))throw Error('Choose a whole number of troops available here.');
- await update(path('private/'+uid),{['troops-'+from]:increment(-n),['troops-'+to]:increment(n)});
+ refreshRoute();
+ if(!preview||!worker)throw Error('Select an available route first.');
+ const arrival=(stats.travelClock||0)+preview.turns;
+ await update(path('private/'+uid),{['troops-'+from]:increment(-n),['trip_'+to+'_'+arrival]:increment(n)});
  el('moveCount').value=1;
- message('Moved '+n+' from '+catalog.get(from).Territory+' to '+catalog.get(to).Territory+'.');
+ message('Dispatched '+n+' from '+catalog.get(from).Territory+' to '+catalog.get(to).Territory+'.');
 });
 el('exit').onclick=()=>{localStorage.removeItem('tw-room');location.reload()};
 refreshSheet();setInterval(()=>{if(!document.hidden)refreshSheet()},60000);loadBoard().catch(()=>message('Map unavailable. Use the territory list.'));try{await auth.authStateReady();uid=(auth.currentUser||(await signInAnonymously(auth)).user).uid;message('');el('name').value=localStorage.getItem('tw-name')||'';el('code').value=localStorage.getItem('tw-room')||'';action('create',()=>openRoom(true));action('join',()=>openRoom(false));if(el('code').value&&el('name').value)await openRoom(false)}catch(e){failure(e)}
