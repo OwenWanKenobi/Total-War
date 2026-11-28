@@ -24,6 +24,9 @@ function search(request,sea,excluded){
    function leg(a,b,enteredTarget=false){
     const start=Geo.unproject(a.x,a.y),end=Geo.unproject(b.x,b.y),m=Geo.inverse(start,end);
     const curve=Geo.route(start,end,m);
+    return checkCurve(curve,enteredTarget);
+   }
+   function checkCurve(curve,enteredTarget=false){
     const pieces=[];let reached=enteredTarget;
     for(let n=1;n<curve.length;n++){
      const p=curve[n-1],q=curve[n],len=miles(p,q);
@@ -42,8 +45,68 @@ function search(request,sea,excluded){
     }
     return {curve,pieces,reached};
    }
+
+ function along(a,b,fraction){
+  const start=Geo.unproject(a.x,a.y),end=Geo.unproject(b.x,b.y);
+  const arc=Geo.inverse(start,end);
+  const p=Geo.direct(start,arc.azimuth,arc.distance*fraction);
+  return Geo.project(p.lat,p.lon);
+ }
+ function isSea(p){
+  const x=Math.floor((p.x-west)/scale),y=Math.floor((p.y-north)/scale);
+  return cells[neighbor((x%width+width)%width,y)]===0;
+ }
+ function roundSeaTurns(waypoints){
+  const route=[];
+  let current=waypoints[0],entered=false;
+  function append(result){route.push(result);entered=result.reached}
+  for(let i=1;i<waypoints.length-1;i++){
+   const corner=waypoints[i],next=waypoints[i+1];
+   const inbound=miles(current,corner),outbound=miles(corner,next);
+   let rounded=false;
+   if(isSea(corner)&&inbound>0&&outbound>0){
+    const radius=Math.min(180,inbound*.35,outbound*.35);
+    for(const size of [radius,radius/2,radius/4]){
+     const entry=along(corner,current,size/inbound),exit=along(corner,next,size/outbound);
+     if(!isSea(entry)||!isSea(exit))continue;
+     const approach=leg(current,entry,entered);
+     if(!approach)continue;
+     // Construct a tangent bend on the globe. Push its middle offshore
+     // when cutting the corner would touch the coastline.
+     const middle=along(entry,exit,.5);
+     const count=Math.max(12,Math.ceil(size/4));
+     const away=Geo.inverse(Geo.unproject(middle.x,middle.y),Geo.unproject(corner.x,corner.y));
+     for(const clearance of [0,1,2,3]){
+      const samples=[entry];
+      for(let j=1;j<count;j++){
+       const t=j/count;
+       const p=along(along(entry,corner,t),along(corner,exit,t),t);
+       const shifted=Geo.direct(Geo.unproject(p.x,p.y),away.azimuth,away.distance*clearance*16*t*t*(1-t)*(1-t));
+       const q=Geo.project(shifted.lat,shifted.lon);
+       q.x+=Math.round((samples.at(-1).x-q.x)/Geo.worldWidth)*Geo.worldWidth;
+       samples.push(q);
+      }
+      exit.x+=Math.round((samples.at(-1).x-exit.x)/Geo.worldWidth)*Geo.worldWidth;
+      samples.push(exit);
+      const bend=checkCurve(samples,approach.reached);
+      if(!bend||bend.pieces.some(piece=>piece.id!==0)||!leg(exit,next,bend.reached))continue;
+      append(approach);append(bend);current=exit;rounded=true;break;
+     }
+     if(rounded)break;
+    }
+   }
+   if(!rounded){
+    const original=leg(current,corner,entered);
+    if(!original)return null;
+    append(original);current=corner;
+   }
+  }
+  const last=leg(current,waypoints.at(-1),entered);
+  if(!last)return null;
+  append(last);return route;
+ }
  function follow(stops){
-   const points=[],parts=[];let total=0,weighted=0,enteredTarget=false;
+   const points=[],parts=[],waypoints=[stops[0]],legs=[];let total=0,weighted=0,enteredTarget=false;
    for(let j=0;j<stops.length-1;){
     let k=stops.length-1,result=leg(stops[j],stops[k],enteredTarget);
     if(!result){
@@ -57,6 +120,10 @@ function search(request,sea,excluded){
     }
     if(!result)return null;
     enteredTarget=result.reached;
+    legs.push(result);waypoints.push(stops[k]);j=k;
+   }
+   const measuredLegs=sea&&waypoints.length>2?(roundSeaTurns(waypoints)||legs):legs;
+   for(const result of measuredLegs){
     for(const p of result.curve){
      const x=west+((p.x-west)%Geo.worldWidth+Geo.worldWidth)%Geo.worldWidth;
      points.push({x,y:p.y});
@@ -66,7 +133,6 @@ function search(request,sea,excluded){
      if(last?.id===piece.id)last.miles+=piece.miles;else parts.push(piece);
      total+=piece.miles;weighted+=piece.miles*(request.factors[piece.id]||1);
     }
-    j=k;
    }
    return {points,parts,total,weighted,turns:Math.max(1,Math.ceil(weighted/1000))};
  }
