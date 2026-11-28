@@ -1,0 +1,45 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Total War · Player board</title>
+<style>*{box-sizing:border-box}body{margin:0;background:#f0eadc;color:#202d27;font:16px/1.5 system-ui}main{max-width:760px;margin:auto;padding:32px 18px}header{border-bottom:3px double #879486;display:flex;align-items:baseline;justify-content:space-between}h1,h2{font-family:Georgia,serif}section{background:#fffaf0;padding:20px;margin:18px 0;border:1px solid #c6c3af;border-radius:8px}button,input,select{font:inherit;padding:8px;border:1px solid #a2aa99;border-radius:4px;max-width:100%}button{background:#294a3e;color:white;cursor:pointer;margin:4px}label{display:block;margin:8px 0}a{color:#294a3e}output{display:block;color:#813820}input[type=number]{width:7em}li{margin:5px 0}</style>
+<main><header><h1>Total War</h1><a href="../globe-distance/">Distance map</a></header><output id="status" role="status">Connecting…</output>
+<section id="lobby"><label>Player name <input id="name" maxlength="40"></label><button id="create">Create game</button><label>Game code <input id="code" maxlength="8" autocapitalize="characters"></label><button id="join">Join game</button></section>
+<section id="room" hidden><h2 id="title"></h2><p id="turn"></p><button id="exit">Back to lobby</button><div id="host" hidden><h3>Join requests</h3><div id="requests"></div><label>Player <select id="player"></select></label><button id="advance">Set active player</button></div></section>
+<section id="board" hidden><h2>Territories</h2><label>Territory <select id="territory"></select></label><p id="owner"></p><button id="assign" hidden>Assign to selected player</button><h2>Private board</h2><label>Track <select id="stat"><option>Troops in selected territory</option></select></label><p id="balance"></p><label>New amount <input id="amount" type="number" min="0" max="999999" step="1"></label><button id="save">Save amount</button></section></main>
+<script type="module">
+import {initializeApp} from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js';
+import {getAuth,signInAnonymously} from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js';
+import {getDatabase,ref,get,set,update,onValue} from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js';
+const app=initializeApp({apiKey:"AIzaSyDvmN31v1ZvLyFFZ_TL3LZqnlGbtb-UoNI",authDomain:"total-war-board-game.firebaseapp.com",projectId:"total-war-board-game",databaseURL:"https://total-war-board-game-default-rtdb.firebaseio.com"});
+const db=getDatabase(app),auth=getAuth(app),el=id=>document.getElementById(id);
+const groups={NA:"High Arctic Islands|Northern Greenland|Southern Arctic Islands|Southern Greenland|Alaska|Northwest Canada|Western Canada|Hudson Bay|Eastern Canada|Pacific Coast|Rockies|Great Plains|Great Lakes|Atlantic Coast|U.S. South",SA:"Northern Andes|Orinoco and Guianas|Central Andes|Amazon Basin|Coastal Brazil|Southern Cone",CA:"Mexico|Caribbean|Central America",EU:"Iceland|Nordic Lands|European Russia|British Isles|Baltic States|France and Netherlands|Central Europe|Poland and Belarus|Iberia|Italy|Balkans|Lower Danube|Ukraine",ME:"Anatolia-Caucasus|Fertile Crescent|Iran|Arabia",AF:"Maghreb|West Sahel|Central Sahel|Nile Basin|Horn of Africa|Gulf of Guinea|Congo Basin|East Africa|Angola Namibia|Southern Africa|Madagascar",SIB:"Western Siberia|Arctic Siberia|Central Siberia|Russian Far East|Pacific Russia",EA:"Caspian Steppe|Central Asia|Mongolia|Indus Frontier|Western China|Eastern China|Korea|Japan|India|Bengal and Myanmar|Indochina|Philippines|Malay Archipelago|New Guinea",OC:"Western Australia|Eastern Australia|New Zealand"};
+for(const [prefix,names] of Object.entries(groups)) names.split('|').forEach((n,i)=>el('territory').add(new Option(n,prefix+'-'+String(i+1).padStart(2,'0'))));
+for(const n of ['Food','Wood','Stone','Metal','Fuel','Ore']) el('stat').add(new Option(n,n));
+let uid,code,members={},owners={},stats={},active;
+const path=(key='')=>ref(db,'games/'+code+'/'+key);
+const message=s=>el('status').textContent=s;
+const failure=e=>message(e.message);
+function action(id,fn){el(id).onclick=async()=>{el(id).disabled=true;try{await fn()}catch(e){failure(e)}finally{el(id).disabled=false}}}
+const watch=(key,fn)=>onValue(path(key),s=>fn(s.val()),failure);
+const statKey=()=>el('stat').selectedIndex===0?'troops-'+el('territory').value:el('stat').value;
+function render(){el('turn').textContent='Active player: '+(members[active]||'Awaiting selection');el('owner').textContent='Owner: '+(members[owners[el('territory').value]]||'Unclaimed');el('balance').textContent='Current amount: '+(stats[statKey()]||0)}
+el('territory').onchange=el('stat').onchange=()=>{el('amount').value='';render()};
+async function openRoom(creating){
+ const name=el('name').value.trim();if(!name)throw Error('Enter your player name.');
+ code=creating?Array.from(crypto.getRandomValues(new Uint8Array(8)),v=>'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[v%32]).join(''):el('code').value.trim().toUpperCase();
+ if(!/^[A-Z0-9]{8}$/.test(code))throw Error('Enter the 8-character game code.');
+ if(creating)await set(path('host'),uid);
+ const host=(await get(path('host'))).val();if(!host)throw Error('Game code not found.');
+ if(host===uid && !(await get(path('members/'+uid))).exists())await set(path('members/'+uid),name);
+ if(host===uid && !(await get(path('turn'))).exists())await set(path('turn'),uid);
+ if(host!==uid && !(await get(path('members/'+uid))).exists())await set(path('requests/'+uid),name);
+ localStorage.setItem('tw-room',code);localStorage.setItem('tw-name',name);
+ el('lobby').hidden=true;el('room').hidden=false;el('title').textContent='Game '+code;message('Waiting for host approval…');
+ if(host===uid){el('host').hidden=false;el('assign').hidden=false;watch('requests',requests=>{el('requests').replaceChildren();for(const [id,n] of Object.entries(requests||{})){const b=document.createElement('button');b.textContent='Approve '+n;b.onclick=()=>update(path(),{['members/'+id]:n,['requests/'+id]:null}).catch(failure);el('requests').append(b)}})}
+ let subscribed=false;
+ watch('members/'+uid,member=>{if(!member||subscribed)return;subscribed=true;el('board').hidden=false;message('');watch('members',v=>{members=v||{};const last=el('player').value;el('player').replaceChildren(...Object.entries(members).map(([k,n])=>new Option(n,k)));if(members[last])el('player').value=last;render()});watch('owners',v=>{owners=v||{};render()});watch('turn',v=>{active=v;render()});watch('private/'+uid,v=>{stats=v||{};render()})});
+}
+action('advance',()=>set(path('turn'),el('player').value));
+action('assign',()=>set(path('owners/'+el('territory').value),el('player').value));
+action('save',async()=>{const n=el('amount').valueAsNumber;if(!Number.isInteger(n)||n<0||n>999999)throw Error('Enter a whole number from 0 to 999999.');await set(path('private/'+uid+'/'+statKey()),n);el('amount').value='';message('Amount saved.')});
+el('exit').onclick=()=>{localStorage.removeItem('tw-room');location.reload()};
+try{await auth.authStateReady();uid=(auth.currentUser||(await signInAnonymously(auth)).user).uid;message('');el('name').value=localStorage.getItem('tw-name')||'';el('code').value=localStorage.getItem('tw-room')||'';action('create',()=>openRoom(true));action('join',()=>openRoom(false));if(el('code').value&&el('name').value)await openRoom(false)}catch(e){failure(e)}
+</script></html>
