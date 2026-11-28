@@ -8,7 +8,15 @@
 import {initializeApp} from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js';
 import {getAuth,signInAnonymously} from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js';
 import {getDatabase,ref,get,set,update,onValue} from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js';
-const app=initializeApp({apiKey:"AIzaSyDvmN31v1ZvLyFFZ_TL3LZqnlGbtb-UoNI",authDomain:"total-war-board-game.firebaseapp.com",projectId:"total-war-board-game",databaseURL:"https://total-war-board-game-default-rtdb.firebaseio.com"});
+const app=initializeApp({
+  "apiKey": "AIzaSyDvmN31v1VzLyFFZ_LT3LZqnlGbtb-UoNI",
+  "authDomain": "total-war-board-game.firebaseapp.com",
+  "projectId": "total-war-board-game",
+  "storageBucket": "total-war-board-game.firebasestorage.app",
+  "messagingSenderId": "126702281364",
+  "appId": "1:126702281364:web:84afd6f50f54c18a554a81",
+  "databaseURL": "https://total-war-board-game-default-rtdb.firebaseio.com"
+});
 const db=getDatabase(app),auth=getAuth(app),el=id=>document.getElementById(id);
 const groups={NA:"High Arctic Islands|Northern Greenland|Southern Arctic Islands|Southern Greenland|Alaska|Northwest Canada|Western Canada|Hudson Bay|Eastern Canada|Pacific Coast|Rockies|Great Plains|Great Lakes|Atlantic Coast|U.S. South",SA:"Northern Andes|Orinoco and Guianas|Central Andes|Amazon Basin|Coastal Brazil|Southern Cone",CA:"Mexico|Caribbean|Central America",EU:"Iceland|Nordic Lands|European Russia|British Isles|Baltic States|France and Netherlands|Central Europe|Poland and Belarus|Iberia|Italy|Balkans|Lower Danube|Ukraine",ME:"Anatolia-Caucasus|Fertile Crescent|Iran|Arabia",AF:"Maghreb|West Sahel|Central Sahel|Nile Basin|Horn of Africa|Gulf of Guinea|Congo Basin|East Africa|Angola Namibia|Southern Africa|Madagascar",SIB:"Western Siberia|Arctic Siberia|Central Siberia|Russian Far East|Pacific Russia",EA:"Caspian Steppe|Central Asia|Mongolia|Indus Frontier|Western China|Eastern China|Korea|Japan|India|Bengal and Myanmar|Indochina|Philippines|Malay Archipelago|New Guinea",OC:"Western Australia|Eastern Australia|New Zealand"};
 for(const [prefix,names] of Object.entries(groups)) names.split('|').forEach((n,i)=>el('territory').add(new Option(n,prefix+'-'+String(i+1).padStart(2,'0'))));
