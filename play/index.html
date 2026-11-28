@@ -91,11 +91,12 @@ main input, main select, #wallet input {
 <section id="board" hidden><div class="quick"><details id="holdings"><summary id="holdingTitle">My territories</summary><div id="holdingList"></div></details></div>
 <article id="inspector"><div class="cardhead"><select id="territory" aria-label="Territory"></select></div><label class="owner-row" for="newOwner">Owner: <select id="newOwner" disabled></select></label>
 <label class="resource" for="amount">Troops:<input id="amount" type="number" min="0" max="999999" step="1" inputmode="numeric"></label>
-<div id="movement" hidden><h3>Move troops</h3><small>Drag from your troops to a destination, or choose it below.</small><label for="destination">To</label><select id="destination"></select>
-<label><input type="checkbox" id="ship"> Naval transport available</label><p id="estimate"></p><details><summary>Route details</summary><small id="legs" style="white-space:pre-line"></small></details><label for="moveCount">How many?</label><div class="entry"><input id="moveCount" type="number" min="1" step="1" value="1" inputmode="numeric"><button id="moveTroops" disabled>Send</button></div></div>
+<div id="movement" hidden><h3>Move troops</h3><small>Drag from your troops to a destination.</small><p id="arrivalName"></p>
+<label><input type="checkbox" id="ship"> Naval transport available</label><p id="estimate"></p><small id="legs" style="white-space:pre-line"></small><label for="moveCount">How many?</label><div class="entry"><input id="moveCount" type="number" min="1" step="1" value="1" inputmode="numeric"><button id="moveTroops" disabled>Send</button></div></div>
 <p id="transit"></p><div class="territory-details"><h3>Territory details</h3><dl id="details"></dl><h4>Income per turn</h4><dl id="yields"></dl><p id="notes"></p></div></article>
 </section></main><aside id="wallet" hidden><h2>Resources</h2><div id="walletRows"></div><details><summary>Adjust</summary><div id="resources"></div></details></aside>
 <script type="module">
+import {Geo} from "./geodesy.js";
 import {initializeApp} from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js';
 import {getAuth,signInAnonymously} from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js';
 import {getDatabase,ref,get,set,update,onValue,increment} from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js';
@@ -212,7 +213,12 @@ atlas.addEventListener('pointerdown',e=>{
  contacts.set(e.pointerId,{x:e.clientX,y:e.clientY});
  const origin=hitTerritory(e.clientX,e.clientY);
  dragOrigin=contacts.size===1&&e.button===0&&flow?.player===uid&&flow.step===3&&stats['troops-'+origin]>0?origin:null;
- if(contacts.size>1)moved=true;
+ if(dragOrigin&&owners[dragOrigin]!==uid)dragOrigin=null;
+ if(dragOrigin){
+  dragStart=mapPoint(e.clientX,e.clientY);departure=dragOrigin;destination='';
+  el('territory').value=dragOrigin;showCard();refreshRoute();
+ }
+ if(contacts.size>1){moved=true;dragStart=null;drawRoute([])}
 });
 window.addEventListener('pointermove',e=>{
  if(!contacts.has(e.pointerId))return;
@@ -221,21 +227,61 @@ window.addEventListener('pointermove',e=>{
  const after=gesture();
  travel+=Math.hypot(after.x-before.x,after.y-before.y);
  if(travel>4)moved=true;
+ if(moved&&dragOrigin&&dragStart)traceDrag(e.clientX,e.clientY);
  if(moved&&!dragOrigin){atlas.classList.add('dragging');transformMap(before.d&&after.d?after.d/before.d:1,before,after)}
 });
 function release(e){
  if(dragOrigin&&moved&&e.type==='pointerup'){
   const to=hitTerritory(e.clientX,e.clientY);
-  if(to&&to!==dragOrigin){el('territory').value=dragOrigin;showCard();el('destination').value=to;refreshRoute()}
+  destination=to&&to!==dragOrigin?to:'';
  }
+ if(dragStart){dragStart=null;signature='';refreshRoute()}
  dragOrigin=null;contacts.delete(e.pointerId);if(!contacts.size)atlas.classList.remove('dragging')}
 window.addEventListener('pointerup',release);window.addEventListener('pointercancel',release);
 atlas.addEventListener('contextmenu',e=>e.preventDefault());
 atlas.addEventListener('click',e=>{if(moved){e.stopImmediatePropagation();moved=false}},true);
+let destination='',departure='',dragStart=null,routePins;
+const landShapes=[];
+function mapPoint(x,y){return new DOMPoint(x,y).matrixTransform(svg.getScreenCTM().inverse())}
+function drawRoute(points){
+ if(!routeLine)return;
+ let last=null;
+ routeLine.setAttribute('d',points.map(p=>{
+  const cmd=!last||Math.abs(last.x-p.x)>Geo.worldWidth/2?'M':'L';last=p;return cmd+p.x+' '+p.y;
+ }).join(' '));
+ routePins.replaceChildren();
+ if(!points.length)return;
+ for(const [i,p] of [points[0],points.at(-1)].entries()){
+  const pin=document.createElementNS(svg.namespaceURI,'circle');
+  pin.setAttribute('cx',p.x);pin.setAttribute('cy',p.y);pin.setAttribute('r',4/svg.getScreenCTM().a);
+  pin.setAttribute('fill',i?'#007d79':'#154d86');pin.setAttribute('stroke','white');pin.setAttribute('vector-effect','non-scaling-stroke');routePins.append(pin);
+ }
+}
+function traceDrag(x,y){
+ const end=mapPoint(x,y),a=Geo.unproject(dragStart.x,dragStart.y),b=Geo.unproject(end.x,end.y);
+ const m=Geo.inverse(a,b),curve=Geo.route(a,b,m);
+ const west=Geo.map.x0-Geo.worldWidth/2;
+ for(const p of curve)p.x=west+((p.x-west)%Geo.worldWidth+Geo.worldWidth)%Geo.worldWidth;
+ drawRoute(curve.length?curve:[dragStart,end]);
+ el('estimate').textContent=(m.distance/1609.344).toLocaleString('en-US',{maximumFractionDigits:m.distance<1609?2:1})+' mi';
+}
+function blocked(points){
+ const forbidden=landShapes.filter(g=>g.key!==departure&&g.key!==destination&&owners[g.key]!==uid);
+ for(let i=1;i<points.length;i++){
+  const a=points[i-1],b=points[i],dx=b.x-a.x,dy=b.y-a.y;
+  if(Math.abs(dx)>Geo.worldWidth/2)continue;
+  for(const {node,box} of forbidden){
+   if(Math.max(a.x,b.x)<box.x||Math.min(a.x,b.x)>box.x+box.width||Math.max(a.y,b.y)<box.y||Math.min(a.y,b.y)>box.y+box.height)continue;
+   const n=Math.max(1,Math.ceil(Math.hypot(dx,dy)/.5));
+   for(let k=0;k<=n;k++)if(node.isPointInFill(new DOMPoint(a.x+dx*k/n,a.y+dy*k/n)))return true;
+  }
+ }
+ return false;
+}
 let worker,routeLine,preview=null,signature='',token=0,dragOrigin=null;
 const routeIds=[null,...Object.values(shapes).map(gameId)];
 function buildNavigation(){
- const width=720, world=2*Math.PI*381.648568,scale=world/width,west=1221.9844-world/2,north=0,height=Math.ceil(1728/scale);
+ const width=960, world=2*Math.PI*381.648568,scale=world/width,west=1221.9844-world/2,north=0,height=Math.ceil(1728/scale);
  const canvas=document.createElement('canvas');canvas.width=width;canvas.height=height;
  const ctx=canvas.getContext('2d',{willReadFrequently:true}),cells=new Uint8Array(width*height);
  for(const [slug,id] of Object.entries(shapes)){
@@ -273,15 +319,17 @@ function buildNavigation(){
  }
  routeLine=document.createElementNS(svg.namespaceURI,'path');
  for(const [k,v] of Object.entries({fill:'none',stroke:'#124f88','stroke-width':'3','stroke-linecap':'round','stroke-linejoin':'round','vector-effect':'non-scaling-stroke','pointer-events':'none'}))routeLine.setAttribute(k,v);
- svg.append(routeLine);
+ svg.append(routeLine);routePins=document.createElementNS(svg.namespaceURI,'g');routePins.setAttribute('pointer-events','none');svg.append(routePins);
+ for(const [slug,id] of Object.entries(shapes))for(const node of svg.querySelectorAll('#Territory-'+slug+' :is(path,polygon)')){
+  if(!node.id.startsWith('Border')&&getComputedStyle(node).fill!=='none')landShapes.push({key:gameId(id),node,box:node.getBBox()});
+ }
  worker=new Worker('./routes.js');worker.postMessage({cells,centers,width,height,scale,west,north},[cells.buffer]);
  worker.onmessage=({data})=>{
-  if(data.token!==token)return;
-  preview=data.route;el('moveTroops').disabled=!preview;
+  if(data.token!==token||dragStart)return;
+  preview=data.route;if(preview&&blocked(preview.points)){preview=null;drawRoute([]);el('moveTroops').disabled=true;el('estimate').textContent='Route blocked by another territory.';return}el('moveTroops').disabled=!preview;
   if(!preview){el('estimate').textContent=el('ship').checked?'No legal route.':'No land route. A crossing requires naval transport.';return}
-  let last=null;const path=preview.points.map(p=>{const cmd=!last||Math.abs(last.x-p.x)>world/2?'M':'L';last=p;return cmd+p.x.toFixed(1)+' '+p.y.toFixed(1)}).join(' ');
-  routeLine.setAttribute('d',path);
-  el('estimate').textContent=Math.round(preview.total).toLocaleString()+' mi · '+preview.turns+' turn'+(preview.turns===1?'':'s');
+  drawRoute(preview.points);
+  el('estimate').textContent=preview.total.toLocaleString('en-US',{maximumFractionDigits:1})+' mi · '+preview.turns+' turn'+(preview.turns===1?'':'s');
   el('legs').textContent=preview.parts.map(p=>(p.id?catalog.get(routeIds[p.id])?.Territory:'Ocean')+' · '+Math.round(p.miles)+' mi × '+factor(p.id)).join('\n')+'\nAdjusted total: '+Math.round(preview.weighted)+' mi';
  };
  refreshRoute();
@@ -289,15 +337,16 @@ function buildNavigation(){
 function factor(index){const value=catalog.get(routeIds[index])?.['Travel Time']||'';return Number(value.match(/[x×]\s*(\d+(?:\.\d+)?)/i)?.[1])||1}
 function refreshRoute(){
  if(!worker)return;
- const from=routeIds.indexOf(el('territory').value),to=routeIds.indexOf(el('destination').value);
+ const from=routeIds.indexOf(el('territory').value),to=routeIds.indexOf(destination);
  const allowed=ownedTerritories().map(id=>routeIds.indexOf(id)).filter(id=>id>0),factors=routeIds.map((_,i)=>factor(i));
- const valid=!el('movement').hidden&&from>0&&to>0&&from!==to;
+ el('arrivalName').textContent=destination?'To '+(catalog.get(destination)?.Territory||destination):'';
+ const valid=departure===el('territory').value&&owners[departure]===uid&&!el('movement').hidden&&from>0&&to>0&&from!==to;
  const request={from,to,allowed,factors,ship:el('ship').checked},key=valid?JSON.stringify(request):'off';
- if(signature===key)return;signature=key;token++;preview=null;routeLine.removeAttribute('d');
+ if(signature===key)return;signature=key;token++;preview=null;drawRoute([]);
  el('legs').textContent='';el('moveTroops').disabled=true;el('estimate').textContent=valid?'Finding route…':'Select a destination.';
  if(valid)worker.postMessage({...request,token});
 }
-el('destination').onchange=el('ship').onchange=refreshRoute;
+el('ship').onchange=refreshRoute;
 function hitTerritory(x,y){
  const hit=document.elementFromPoint(x,y);
  const badge=hit?.closest('[data-territory]');if(badge)return badge.dataset.territory;
@@ -330,6 +379,7 @@ function action(id,fn){el(id).onclick=async()=>{el(id).disabled=true;try{await f
 const watch=(key,fn)=>onValue(path(key),s=>fn(s.val()),failure);
 const troopKey=()=> 'troops-'+el('territory').value;
 function showCard(){
+ if(departure!==el('territory').value){departure='';destination=''}
  el('inspector').hidden=false;
 
  el('amount').value=stats[troopKey()]||0;
@@ -363,13 +413,9 @@ function render(){
  renderDashboard();
  el('newOwner').disabled=uid!==hostId||!ownersReady;
  el('newOwner').value=owners[id]||'';
- const movementOpen=flow?.step===3 && flow.player===uid && (stats['troops-'+id]||0)>0;
+ const movementOpen=owners[id]===uid && flow?.step===3 && flow.player===uid && (stats['troops-'+id]||0)>0;
  el('movement').hidden=!movementOpen;
  if(movementOpen){
-  const previous=el('destination').value;
-  const destinations=[...catalog].filter(([key])=>key!==id);
-  el('destination').replaceChildren(...destinations.map(([key,r])=>new Option(r.Territory,key)));
-  if(previous!==id && catalog.has(previous))el('destination').value=previous;
   el('moveCount').max=stats['troops-'+id];
  }
  refreshRoute();
@@ -483,7 +529,7 @@ el('amount').onchange=async e=>{
 };
 action('moveTroops',async()=>{
  if(flow?.step!==3||flow.player!==uid)throw Error('Troops can move during your Move & attack step.');
- const from=el('territory').value,to=el('destination').value,n=el('moveCount').valueAsNumber;
+ const from=el('territory').value,to=destination,n=el('moveCount').valueAsNumber;
  if(!catalog.has(to)||from===to)throw Error('Choose a different destination.');
  if(!Number.isInteger(n)||n<1||n>(stats['troops-'+from]||0))throw Error('Choose a whole number of troops available here.');
  refreshRoute();
