@@ -334,7 +334,7 @@ function buildNavigation(){
   if(!node.id.startsWith('Border')&&getComputedStyle(node).fill!=='none')landShapes.push({key:gameId(id),node,box:node.getBBox()});
  }
  const shore=shoreEdges.filter(([i])=>cells[i]===0);
- worker=new Worker('./routes.js?v=coastal-detours');
+ worker=new Worker('./routes.js?v=curved-sea-turns');
  worker.postMessage({cells,centers,width,height,scale,west,north,shore},[cells.buffer]);
  worker.onmessage=({data})=>{
   if(data.token!==token||dragStart)return;
