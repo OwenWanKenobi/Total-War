@@ -4,7 +4,7 @@ let costs,borders;
 function point(index){return {x:west+(index%width+.5)*scale,y:north+(Math.floor(index/width)+.5)*scale}}
 function miles(a,b){return Geo.inverse(Geo.unproject(a.x,a.y),Geo.unproject(b.x,b.y)).distance/1609.344}
 function neighbor(x,y){return y<0||y>=height?-1:y*width+(x+width)%width}
-function search(request,sea){
+function search(request,sea,excluded){
  const {from,to,allowed}=request, target=centers[to];
  if(target==null)return null;
  const distance=new Float64Array(cells.length).fill(Infinity),prev=new Int32Array(cells.length).fill(-1);
@@ -20,7 +20,7 @@ function search(request,sea){
     if(heap[j][0]>=last[0])break;heap[i]=heap[j];i=j}heap[i]=last}
   return first;
  }
- const pass=i=>i>=0 && (cells[i]===0?sea:cells[i]===from||cells[i]===to||allowed.includes(cells[i]));
+ const pass=i=>i>=0 && !excluded.has(i) && (cells[i]===0?sea:cells[i]===from||cells[i]===to||allowed.includes(cells[i]));
    function leg(a,b,enteredTarget=false){
     const start=Geo.unproject(a.x,a.y),end=Geo.unproject(b.x,b.y),m=Geo.inverse(start,end);
     const curve=Geo.route(start,end,m);
@@ -91,7 +91,9 @@ function search(request,sea){
    let dx=second.x-first.x;
    if(Math.abs(dx)>Geo.worldWidth/2)dx-=Math.sign(dx)*Geo.worldWidth;
    const stops=[{x:first.x+dx/2,y:(first.y+second.y)/2},...steps.slice(1).map(point)];
-   return follow(stops);
+   const detour=follow(stops);
+   if(detour)return detour;
+   continue;
   }
   const x=i%width,y=Math.floor(i/width);
   for(let k=0;k<dirs.length;k++){
@@ -124,6 +126,7 @@ self.onmessage=async({data})=>{
    const a=point(y*width);return miles(a,{x:a.x+dx*scale,y:a.y+dy*scale})
   }));return;
  }
- const route=search(data,false)||(data.ship&&search(data,true));
+ const excluded=new Set(data.excluded||[]);
+ const route=search(data,false,excluded)||(data.ship&&search(data,true,excluded));
  postMessage({token:data.token,route:route||null});
 };
