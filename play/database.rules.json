@@ -39,7 +39,27 @@
             "$stat": {
               ".write": "(auth != null && (root.child('games').child($code).child('members').child(auth.uid).exists() || root.child('games').child($code).child('host').val() === auth.uid)) && auth.uid === $uid",
               ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 999999 && newData.val() % 1 === 0"
+            },
+            "collectedTurn": {
+              ".write": "auth != null && auth.uid === $uid && root.child('games').child($code).child('flow').child('player').val() === auth.uid && root.child('games').child($code).child('flow').child('step').val() === 0 && newData.val() === root.child('games').child($code).child('flow').child('number').val() && (!data.exists() || newData.val() > data.val())"
             }
+          }
+        },
+        "flow": {
+          ".read": "auth != null && (root.child('games').child($code).child('members').child(auth.uid).exists() || root.child('games').child($code).child('host').val() === auth.uid)",
+          ".write": "auth != null && newData.exists() && ((!data.exists() && root.child('games').child($code).child('host').val() === auth.uid) || (data.exists() && data.child('player').val() === auth.uid))",
+          ".validate": "newData.hasChildren(['number','step','player']) && newData.child('player').isString() && root.child('games').child($code).child('members').child(newData.child('player').val()).exists() && ((!data.exists() && newData.child('number').val() === 1 && newData.child('step').val() === 0) || (data.exists() && ((data.child('step').val() < 4 && newData.child('number').val() === data.child('number').val() && newData.child('player').val() === data.child('player').val() && newData.child('step').val() === data.child('step').val()+1) || (data.child('step').val() === 4 && newData.child('number').val() === data.child('number').val()+1 && newData.child('step').val() === 0))))",
+          "number": {
+            ".validate": "newData.isNumber()"
+          },
+          "step": {
+            ".validate": "newData.isNumber()"
+          },
+          "player": {
+            ".validate": "newData.isString()"
+          },
+          "$other": {
+            ".validate": false
           }
         }
       }
